@@ -48,7 +48,7 @@ function parseTargeted(sources) {
       const key = options.flatMap((option,i) => option.correct ? [i] : []);
       const evidence = [...new Set(options.filter(o=>o.correct).flatMap(o=>o.refs))].sort((a,b)=>a-b);
       p.items.push({id, passageId:p.id, benchmark:p.benchmark, category:categories[p.benchmark.startsWith("V")?"3":p.benchmark[2]],
-        stem, explanation, evidence, options, key, detailed:true});
+        stem, explanation, evidence, options, key, detailed:true, evidenceQuestion:line.startsWith("!")});
     } else if (line.startsWith("#")) {
       p.blocks.push({num:null,text:line.slice(1)});
     } else {
@@ -81,15 +81,21 @@ function renderTargeted() {
   window.scrollTo(0,0);
 }
 
-function targetChoiceReview(item,picks) {
+function practiceChoiceReview(item,picks,grade) {
   if (!item.detailed) return "";
   const label = evidenceLabel(item.passage);
-  return `<ol class="choice-review" type="A">${item.options.map((option,index)=>{
+  const tip = item.evidenceQuestion
+    ? "Underline the part of the claim you need to prove. Choose the passage section that directly proves it, even if another section discusses the same topic."
+    : practiceTip(item,grade);
+  return `<section class="practice-coaching" aria-label="Practice coaching">
+    ${tip ? '<div class="strategy"><strong>Try this strategy</strong><p>'+escape(tip)+'</p></div>' : ''}
+    <h3>Why each choice fits or falls short</h3>
+    <ol class="choice-review" type="A">${item.options.map((option,index)=>{
     const state=option.correct
-      ? (picks.includes(index) ? "Correct · Selected" : "Correct choice")
+      ? (picks.includes(index) ? "Correct · Selected" : "Correct · Missed")
       : (picks.includes(index) ? "Incorrect · Selected" : "Incorrect choice");
     return '<li><strong>'+state+'</strong><p>'+escape(option.reason)+'</p>'+
       option.refs.map(n=>'<button class="inline-button" data-action="evidence" data-index="'+n+'">'+label+' '+n+'</button>').join(" ")+'</li>';
-  }).join("")}</ol>`;
+  }).join("")}</ol></section>`;
 }
 

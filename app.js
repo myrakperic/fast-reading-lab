@@ -9,7 +9,7 @@ const drills = [
 let storageAvailable = true;
 function createLibrary(grade, formSources, drillSource, descriptions, resources) {
   const forms = formSources.map(parseForm);
-  const drillPassages = parseForm(drillSource);
+  const drillPassages = addDrillCoaching(parseForm(drillSource));
   const targets = parseTargeted(window.targetedSources[grade]);
   const activities = Object.fromEntries([
     ...forms.map((passages,i) => ["exam-"+(i+1), {title:"Practice Exam "+(i+1),
@@ -164,17 +164,22 @@ function questionHtml(item, picks, graded, controls) {
         (graded && option.correct ? ' <strong>· Correct choice</strong>' : graded && selected ? ' <strong>· Incorrect choice</strong>' : '')+'</span></label>';
     }).join("")}</fieldset>${controls}</section>`;
 }
-function feedback(item, picks) {
+function feedback(item, picks, celebrate = false) {
   const correct = isCorrect(item,picks);
   const found = picks.filter(index => item.key.includes(index)).length;
   const message = correct ? "Correct" : !picks.length ? "Unanswered" : item.key.length > 1
     ? "You found "+found+" of "+item.key.length+" correct choices." : "Review this answer";
   const label = evidenceLabel(item.passage);
   return `<div class="feedback ${correct ? "" : "missed"}" role="status" tabindex="-1">
-    <strong>${message}</strong><p>${escape(item.explanation)}</p>
+    ${celebrate && correct ? `<div class="correct-celebration">
+      <picture><source media="(prefers-reduced-motion: reduce)" srcset="./celebration-cat.png">
+      <img src="./celebration-cat.gif?${encodeURIComponent(item.id)}" alt="" width="96" height="96"></picture>
+      <div><strong>${message}</strong><p>Nice work!</p></div>
+    </div>` : `<strong>${message}</strong>`}
+    <p>${escape(item.explanation)}</p>
     <p class="muted">ELA.${library.grade}.${item.benchmark} · ${item.category}</p>
     <div class="actions"><span>Supporting text</span>${item.evidence.map(n => '<button class="inline-button" data-action="evidence" data-index="'+n+'">'+label+' '+n+'</button>').join("")}</div>
-    ${targetChoiceReview(item,picks)}</div>`;
+    ${practiceChoiceReview(item,picks,library.grade)}</div>`;
 }
 function mapHtml(run) {
   return `<details class="panel test-tools" ${main.querySelector(".test-tools")?.open ? "open" : ""}>
@@ -183,7 +188,7 @@ function mapHtml(run) {
     return '<button class="map-button '+(answered ? "answered " : "")+(flagged ? "flagged" : "")+'" aria-current="'+(i===run.index)+'" aria-label="Question '+(i+1)+', '+(answered ? "answered" : "unanswered")+(flagged ? ", marked for review" : "")+'" data-action="jump" data-index="'+i+'">'+(i+1)+'</button>';
   }).join("")}</div></details>`;
 }
-function renderSession(a, run, focus = true) {
+function renderSession(a, run, {focus = true, celebrate = false} = {}) {
   const id = run.route[run.index], item = allItems[id], picks = run.answers[id] ?? [];
   const fixed = a.mode === "fixed", drill = a.mode === "drill";
   const graded = !!run.locked[id];
@@ -191,7 +196,7 @@ function renderSession(a, run, focus = true) {
   const note = fixed ? "Full-length exam" : drill ? "Skill practice" : "Adaptive exam";
   const next = fixed && end ? button("Review and finish","submit",graded ? "" : "light") :
     button(end ? "See results" : graded ? "Next question" : "Skip question","next",graded ? "" : "light");
-  const controls = (graded ? feedback(item,picks) : "")+'<div class="actions">'+
+  const controls = (graded ? feedback(item,picks,celebrate) : "")+'<div class="actions">'+
     (graded ? "" : button("Check answer","lock"))+(graded || fixed ? next : "")+
     (fixed && run.index > 0 ? button("Previous","prev","light") : "")+
     (fixed ? button(run.flags[id] ? "Remove flag" : "Flag for review","flag","light") : "")+
@@ -306,11 +311,11 @@ main.addEventListener("click", event => {
     }
     run.locked[id] = true;
     save();
-    renderSession(a,run);
+    renderSession(a,run,{celebrate:true});
     main.querySelector(".feedback")?.focus();
     return;
   }
-  if (action === "flag") { run.flags[id] = !run.flags[id]; save(); renderSession(a,run,false); main.querySelector('[data-action="flag"]')?.focus(); return; }
+  if (action === "flag") { run.flags[id] = !run.flags[id]; save(); renderSession(a,run,{focus:false}); main.querySelector('[data-action="flag"]')?.focus(); return; }
   if (action === "prev") run.index--;
   if (action === "jump") run.index = Number(target.dataset.index);
   if (action === "next") {
