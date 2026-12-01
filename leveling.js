@@ -1,0 +1,63 @@
+"use strict";
+
+const practiceStages = ["", "Level 1", "Level 2", "Upper Level 2", "Level 3", "Level 4", "Level 5"];
+const levelingRounds = 3;
+const questionsPerRound = 2;
+const levelingPaths = [
+  {title:"Build foundations", description:"Start with clear events, explicit ideas, and evidence you can find in one paragraph. Work up to short inferences across paragraphs.", starts:[
+    {id:"level-1-2", start:1, min:1, max:2, label:"Level 1 to 2"},
+    {id:"level-2-growth", start:2, min:2, max:3, label:"Level 2 to Upper Level 2"}
+  ]},
+  {title:"Bridge to Level 3", description:"Connect details across the passage, sort strong evidence from related details, and explain what a section contributes.", starts:[
+    {id:"level-2-3", start:3, min:2, max:4, label:"Upper Level 2 to Level 3"}
+  ]},
+  {title:"Stretch to Level 5", description:"Work through denser passages, competing interpretations, and paired texts. Weigh how an author’s choices shape meaning or an argument.", starts:[
+    {id:"level-3-5", start:4, min:4, max:6, label:"Level 3 to 5"},
+    {id:"level-4-5", start:5, min:4, max:6, label:"Level 4 to 5"}
+  ]}
+];
+
+const levelingAlternates = {
+  9:[["9schedule","9lunch"], ["9dunes","9brush"], ["9stairs","9canal"],
+    ["9fog","9benchkey"], ["9clock","9stagebus"], ["9echo","9epic2"]],
+  10:[["10route","10bell"], ["10coldcase","10harborword"], ["10swim","10dust"],
+    ["10spring","10forgehour"], ["10ledgerword","10remnant"], ["10bikes","10courts"]]
+};
+
+function practiceLibraries(grade, targets, drills) {
+  const original = parseTargeted(window.levelingSources[grade]);
+  const bank = levelingAlternates[grade].map((ids, index) =>
+    [original[index], ...ids.map(id => targets.find(p => p.id === "target-"+id))]
+      .map(passage => {
+        const items = passage === original[index]
+          ? [passage.items[index === 5 ? 1 : 0], passage.items.at(-1)]
+          : passage.items;
+        return {...passage, stage:index+1, items};
+      })
+  );
+  const multi = [...drills, ...original].map(passage => ({
+    ...passage,
+    items:passage.items.filter(item => item.key.length > 1)
+  }));
+  return {bank, multi, original};
+}
+
+function nextPracticePassage(activity, run, items, bank) {
+  const previous = run.route.slice(-questionsPerRound).map(id => items[id]);
+  const used = new Set(run.route.map(id => items[id].passageId));
+  const score = previous.filter(item => isCorrect(item,run.answers[item.id])).length;
+  const change = score >= 2 ? 1 : score === 0 ? -1 : 0;
+  const current = previous[0]?.stage ?? activity.start;
+  const stage = previous.length ? Math.max(activity.min,Math.min(activity.max,current+change)) : activity.start;
+  return bank[stage-1].find(passage => !used.has(passage.id));
+}
+
+function currentStreak(run, items, checkedIndex = run.index) {
+  let count = 0;
+  for (let index = checkedIndex; index >= 0; index--) {
+    const id = run.route[index];
+    if (!run.locked[id] || !isCorrect(items[id],run.answers[id])) break;
+    count++;
+  }
+  return count;
+}

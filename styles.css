@@ -58,3 +58,14 @@ h1[tabindex="-1"]:focus-visible{outline:none}
 @media(min-width:651px){.reading{position:sticky;top:1rem}}
 @media(max-width:650px){.grade-nav{order:0;width:auto;gap:.1rem}.grade-nav a{padding:.37rem .48rem}}
 
+.section-nav{flex-wrap:wrap}
+.leveling-card{background:var(--lime-soft);border-color:#bed19e;padding:1.25rem}
+.level-starts{display:flex;flex-direction:column;align-self:stretch;gap:.45rem}
+.level-starts .btn{text-align:center}
+.level-results{padding-left:1.4rem}
+.level-results li{margin:.4rem 0}
+.tiger-celebration{margin:0 0 .7rem;padding:.65rem;border:1px solid #9caf72;border-radius:12px;background:#eaf5d2;color:var(--mint-ink)}
+.tiger-celebration strong{font-size:1.2rem}
+.tiger-line{display:flex;flex-wrap:wrap;gap:.25rem}
+.tiger-line img{display:block;width:clamp(6.5rem,18vw,9rem);height:auto;max-width:100%}
+

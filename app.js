@@ -11,25 +11,36 @@ function createLibrary(grade, formSources, drillSource, descriptions, resources)
   const forms = formSources.map(parseForm);
   const drillPassages = addDrillCoaching(parseForm(drillSource));
   const targets = parseTargeted(window.targetedSources[grade]);
+  const {bank, multi, original} = practiceLibraries(grade,targets,drillPassages);
   const activities = Object.fromEntries([
     ...forms.map((passages,i) => ["exam-"+(i+1), {title:"Practice Exam "+(i+1),
       description:descriptions[i] ?? "Correct answers raise the challenge. Missed answers lower it when suitable questions remain.",
       passages, total:40, mode:i === 4 ? "adaptive" : "fixed"}]),
     ...drillPassages.map((passage,i) => ["drill-"+(i+1), {...drills[i], passages:[passage],
       total:passage.items.length, mode:"drill"}]),
+    ...multi.map(passage => ["multi-"+passage.id, {title:passage.title, description:passage.genre,
+      passages:[passage], total:passage.items.length, mode:"drill", section:"multi-select"}]),
+    ...levelingPaths.flatMap(path => path.starts.map(start => [start.id, {
+      ...start, title:start.label, description:path.description, mode:"leveling",
+      section:"leveling", total:levelingRounds*questionsPerRound
+    }])),
     ...targets.map(passage=>[passage.id,{title:passage.title,
       description:targetedNames[grade][passage.benchmark], passages:[passage],
       total:passage.items.length, mode:"drill", targeted:true}])
   ]);
-  const items = Object.fromEntries([...forms.flat(), ...drillPassages, ...targets]
+  const items = Object.fromEntries([...forms.flat(), ...drillPassages, ...targets, ...original]
     .flatMap(passage => passage.items.map(item => [item.id, {...item, passage}])));
+  const stagesByPassage = Object.fromEntries(bank.flat().map(passage => [passage.id,passage.stage]));
+  for (const item of Object.values(items)) {
+    item.stage = stagesByPassage[item.passageId];
+  }
   const storageKey = "reading-lab-grade-"+grade+"-v1";
   let saved = {};
   try {
     const existing = JSON.parse(localStorage.getItem(storageKey));
     if (existing && typeof existing === "object" && !Array.isArray(existing)) saved = existing;
   } catch { storageAvailable = false; }
-  return {grade, activities, items, storageKey, saved, resources, targets};
+  return {grade, activities, items, storageKey, saved, resources, targets, bank};
 }
 const libraries = {
   9:createLibrary(9, window.readingForms, window.readingDrills, [
@@ -66,7 +77,7 @@ function routeLink(id = "") {
   return library.grade === 9 ? "#"+id : "#grade-10"+(id ? "/"+id : "");
 }
 function libraryLink(activity) {
-  return routeLink(activity.targeted ? "targeted" : activity.mode === "drill" ? "practice" : "exams");
+  return routeLink(activity.section ?? (activity.targeted ? "targeted" : activity.mode === "drill" ? "practice" : "exams"));
 }
 function escape(value) {
   return String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
@@ -91,15 +102,32 @@ function home(anchor) {
       (status ? '<span class="status">'+status+'</span>' : '')+link(cta,routeLink(id),i === 0 && a.mode === "drill" ? "" : "light")+'</article>';
   };
   const ids = Object.keys(activities);
+  const pathCards = levelingPaths.map(path => `<article class="card leveling-card">
+    <h3>${path.title}</h3><p>${path.description}</p>
+    <div class="level-starts">${path.starts.map(({id,label}) => {
+      const run = saved[id];
+      const action = run?.done ? "Results" : run ? "Resume" : "Start";
+      return link(action+" "+label,routeLink(id),"light");
+    }).join("")}</div></article>`).join("");
   setMain(`
     <section class="hero" aria-labelledby="home-title">
       <div><div class="eyebrow">Grade ${library.grade} · ELA Reading</div>
       <h1 id="home-title" tabindex="-1">Read closely.<br><em>Choose wisely.</em></h1>
       <p>Practice the skills behind Florida FAST Reading, learn how to choose more than one correct answer, and work through five full-length practice exams with instant feedback.</p>
-      <div class="actions">${link("Targeted practice",routeLink("targeted"),"green")}${link("Start multi-select practice",routeLink("drill-1"),"ghost")}${link("Browse exams",routeLink("exams"),"ghost")}</div></div>
+      <div class="actions">${link("Choose a leveling path",routeLink("leveling"),"green")}${link("Multi-select practice",routeLink("multi-select"),"ghost")}${link("Browse exams",routeLink("exams"),"ghost")}</div></div>
       <aside class="sample" aria-label="Example of checking a multi-select answer"><span class="chip">Multi-select</span>
       <strong>Which two details support the claim?</strong>
       <div class="selected">✓ A detail that explains why</div><div>□ A true detail about a different idea</div><div class="selected">✓ A detail that shows the result</div></aside>
+    </section>
+    <section id="leveling" aria-labelledby="leveling-heading">
+      <div class="section-head"><div><h2 id="leveling-heading">Leveling practice</h2>
+      <p>Choose a starting point. Answer two questions per passage to see what comes next. Labels describe practice difficulty.</p></div></div>
+      <div class="cards">${pathCards}</div>
+    </section>
+    <section id="multi-select" aria-labelledby="multi-select-heading">
+      <div class="section-head"><div><h2 id="multi-select-heading">Multi-select passages</h2>
+      <p>Every question has more than one correct answer. Check each choice against the passage, then review the evidence and why each choice fits or falls short.</p></div></div>
+      <div class="cards">${ids.filter(id => activities[id].section === "multi-select").map(card).join("")}</div>
     </section>
     <section id="practice" aria-labelledby="practice-heading">
       <div class="section-head"><div><h2 id="practice-heading">Skill practice</h2><p>Check each answer and see the evidence while you practice.</p></div></div>
@@ -115,6 +143,7 @@ function home(anchor) {
       <div class="panel resources">
         <a href="https://flfast.org/families.html" target="_blank" rel="noopener">Florida testing portal</a>
         <a href="https://cdn.fldoe.org/core/fileparse.php/20102/urlt/TDS-FAST-ELA.pdf" target="_blank" rel="noopener">FAST Reading blueprint</a>
+        <a href="https://www.fldoe.org/file/20102/AchieveLevelDesc.pdf" target="_blank" rel="noopener">Florida achievement level descriptions</a>
         ${library.resources.map(([label,url]) => '<a href="'+url+'" target="_blank" rel="noopener">'+label+'</a>').join("")}
       </div>
     </section>`,!anchor);
@@ -124,9 +153,10 @@ function intro(a) {
   const fixed = a.mode === "fixed", adaptive = a.mode === "adaptive";
   const details = fixed ? "Check each answer to see the explanation and supporting text. You can skip questions and return to them before finishing."
     : adaptive ? "Check each answer to see the explanation and supporting text. Your answer helps choose the next question."
+      : a.mode === "leveling" ? "Check each answer for coaching. Two correct answers raise the next passage’s difficulty when a harder stage is available. One correct keeps the same stage. Zero correct steps back when the path has an earlier stage."
       : "Select your answer, then check it to see the explanation and supporting text.";
   setMain(`<section class="panel intro">
-    <span class="chip ${adaptive ? "mint" : ""}">Grade ${library.grade} · ${a.mode === "drill" ? "Skill practice" : adaptive ? "Adaptive exam" : "Full-length exam"}</span>
+    <span class="chip ${adaptive ? "mint" : ""}">Grade ${library.grade} · ${activityType(a)}</span>
     <h1 class="page-title" tabindex="-1">${a.title}</h1>
     <p>${a.description}</p><p>${a.total} questions. ${details}</p>
     <p>On multi-select questions, pick the number shown. Checking an answer records your choice. Credit requires selecting every correct choice.</p>
@@ -135,8 +165,20 @@ function intro(a) {
 }
 function createRun(a) {
   const run = {index:0, level:a.mode === "adaptive" ? 1 : 2, route:[], answers:{}, locked:{}, flags:{}, done:false};
-  run.route = a.mode === "adaptive" ? [adaptiveItem(a,run).id] : a.passages.flatMap(p => p.items.map(item => item.id));
+  if (a.mode === "adaptive") run.route = [adaptiveItem(a,run).id];
+  else if (a.mode === "leveling") addPracticeRound(a,run);
+  else run.route = a.passages.flatMap(p => p.items.map(item => item.id));
   return run;
+}
+function addPracticeRound(a,run) {
+  const passage = nextPracticePassage(a,run,allItems,library.bank);
+  run.route.push(...passage.items.map(item => item.id));
+}
+function activityType(a) {
+  if (a.mode === "leveling") return "Leveling practice";
+  if (a.section === "multi-select") return "Multi-select practice";
+  if (a.mode === "drill") return "Skill practice";
+  return a.mode === "adaptive" ? "Adaptive exam" : "Full-length exam";
 }
 function answeredCount(run) { return run.route.filter(id => run.locked[id]).length; }
 function recorded(run, id) { return run.locked[id] ? run.answers[id] : []; }
@@ -168,15 +210,15 @@ let danceSequence = 0;
 function nextDanceUrl() {
   return "./celebration-cat.gif?play=2-"+(++danceSequence);
 }
-function feedback(item, picks, celebrate = false) {
+function feedback(item, picks, celebrate = false, streak = 0) {
   const correct = isCorrect(item,picks);
   const found = picks.filter(index => item.key.includes(index)).length;
   const message = correct ? "Correct" : !picks.length ? "Unanswered" : item.key.length > 1
     ? "You found "+found+" of "+item.key.length+" correct choices." : "Review this answer";
   const label = evidenceLabel(item.passage);
   const playDance = celebrate && correct && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return `<div class="feedback ${correct ? "" : "missed"}" role="status" tabindex="-1">
-    ${correct ? `<div class="correct-celebration">
+  return `<div class="feedback ${correct ? "" : "missed"}" tabindex="-1">
+    ${streak ? tigerCelebration(streak,playDance) : correct ? `<div class="correct-celebration">
       <img src="${playDance ? nextDanceUrl() : "./celebration-cat.png"}" alt="" width="96" height="96">
       <div><strong>${message}</strong><p>Nice work!</p>
       <button class="replay-dance" type="button" data-action="replay-dance">Replay cat dance</button></div>
@@ -185,6 +227,20 @@ function feedback(item, picks, celebrate = false) {
     <p class="muted">ELA.${library.grade}.${item.benchmark} · ${item.category}</p>
     <div class="actions"><span>Supporting text</span>${item.evidence.map(n => '<button class="inline-button" data-action="evidence" data-index="'+n+'">'+label+' '+n+'</button>').join("")}</div>
     ${practiceChoiceReview(item,picks,library.grade)}</div>`;
+}
+let tigerSequence = 0;
+function tigerUrl(play) {
+  return play ? "./tiger-jump.gif?play="+tigerSequence : "./tiger-still.png";
+}
+function tigerCelebration(streak, play) {
+  tigerSequence++;
+  const images = `<img src="${tigerUrl(play)}" alt="" width="128" height="128">`.repeat(streak);
+  return `<div class="tiger-celebration">
+    <strong role="status">Correct! ${streak} in a row</strong>
+    <div class="tiger-line" aria-hidden="true">${images}</div>
+    ${window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "" :
+      `<button class="replay-dance" type="button" data-action="replay-tigers">Replay tiger jumps</button>`}
+    </div>`;
 }
 function mapHtml(run) {
   return `<details class="panel test-tools" ${main.querySelector(".test-tools")?.open ? "open" : ""}>
@@ -195,13 +251,15 @@ function mapHtml(run) {
 }
 function renderSession(a, run, {focus = true, celebrate = false} = {}) {
   const id = run.route[run.index], item = allItems[id], picks = run.answers[id] ?? [];
-  const fixed = a.mode === "fixed", drill = a.mode === "drill";
+  const fixed = a.mode === "fixed", leveling = a.mode === "leveling";
   const graded = !!run.locked[id];
   const total = a.total, end = run.index+1 === total;
-  const note = fixed ? "Full-length exam" : drill ? "Skill practice" : "Adaptive exam";
+  const note = activityType(a);
+  const lastInPassage = leveling && (run.index+1)%questionsPerRound === 0;
+  const streak = !fixed && a.mode !== "adaptive" && graded ? currentStreak(run,allItems) : 0;
   const next = fixed && end ? button("Review and finish","submit",graded ? "" : "light") :
-    button(end ? "See results" : graded ? "Next question" : "Skip question","next",graded ? "" : "light");
-  const controls = (graded ? feedback(item,picks,celebrate) : "")+'<div class="actions">'+
+    button(end ? "See results" : lastInPassage ? "Next passage" : graded ? "Next question" : "Skip question","next",graded ? "" : "light");
+  const controls = (graded ? feedback(item,picks,celebrate,streak) : "")+'<div class="actions">'+
     (graded ? "" : button("Check answer","lock"))+(graded || fixed ? next : "")+
     (fixed && run.index > 0 ? button("Previous","prev","light") : "")+
     (fixed ? button(run.flags[id] ? "Remove flag" : "Flag for review","flag","light") : "")+
@@ -210,6 +268,7 @@ function renderSession(a, run, {focus = true, celebrate = false} = {}) {
   setMain(heading(a,note,leave)+`<div class="progress-row"><span>Question ${run.index+1} of ${a.total}</span>
     <progress aria-label="Questions checked" max="${a.total}" value="${answeredCount(run)}"></progress>
     ${a.mode === "adaptive" ? '<span class="chip">'+tiers[item.difficulty]+'</span>' : ""}
+    ${leveling ? `<span class="chip mint">${practiceStages[item.stage]} · Passage ${Math.floor(run.index/questionsPerRound)+1} of ${levelingRounds}</span>` : ""}
     ${fixed ? button("Submit exam","submit","light") : ""}</div>
     <div class="workbench">${passageHtml(item,graded)}${questionHtml(item,picks,graded,controls)}</div>${fixed ? mapHtml(run) : ""}`,focus);
   const reading = main.querySelector(".reading");
@@ -227,9 +286,15 @@ function results(a, run) {
   });
   const multi = run.route.map(id=>allItems[id]).filter(item=>item.key.length>1);
   if (multi.length) stats.push('<div class="metric"><strong>'+multi.filter(item=>isCorrect(item,recorded(run,item.id))).length+'/'+multi.length+'</strong>Multi-select</div>');
+  const rounds = a.mode === "leveling" ? Array.from({length:levelingRounds}, (_,index) => {
+    const items = run.route.slice(index*questionsPerRound,(index+1)*questionsPerRound).map(id=>allItems[id]);
+    const correct = items.filter(item=>isCorrect(item,recorded(run,item.id))).length;
+    return `<li><strong>${practiceStages[items[0].stage]}</strong> · ${escape(items[0].passage.title)} · ${correct}/${items.length} correct</li>`;
+  }).join("") : "";
   setMain(heading(a,"Results",link("Back to library",libraryLink(a),"light"))+
     `<section class="panel"><h2 class="page-title">${accuracy} of ${a.total} correct</h2>
     <p class="muted">Practice accuracy · ${Math.round(accuracy/a.total*100)}%</p>
+    ${rounds ? `<h3>Your passage results</h3><ol class="level-results">${rounds}</ol><p class="muted">These are practice results. Florida FAST reports official achievement levels.</p>` : ""}
     <div class="overview">${stats.join("")}</div><div class="actions">
     ${button("Review all answers","review")}${accuracy < a.total ? button("Review missed answers","mistakes","light") : ""}
     ${button("Start a new attempt","restart","light")}</div></section>`);
@@ -238,7 +303,8 @@ function review(a, run) {
   const ids = run.route.filter(id => reviewFilter === "all" || !isCorrect(allItems[id],recorded(run,id)));
   const id = ids[run.reviewIndex], item = allItems[id], picks = recorded(run,id);
   const realIndex = run.route.indexOf(id)+1;
-  const controls = feedback(item,picks)+'<div class="actions">'+
+  const streak = a.mode === "drill" || a.mode === "leveling" ? currentStreak(run,allItems,realIndex-1) : 0;
+  const controls = feedback(item,picks,false,streak)+'<div class="actions">'+
     (run.reviewIndex > 0 ? button("Previous","review-prev","light") : "")+
     (run.reviewIndex+1 < ids.length ? button("Next review item","review-next") : button("Return to results","results"))+'</div>';
   setMain(heading(a,"Answer review · Question "+realIndex+" · "+(run.reviewIndex+1)+" of "+ids.length,
@@ -292,6 +358,13 @@ main.addEventListener("click", event => {
     if (cat) cat.src = nextDanceUrl();
     return;
   }
+  if (action === "replay-tigers") {
+    tigerSequence++;
+    target.closest(".tiger-celebration").querySelectorAll("img").forEach(image => {
+      image.src = tigerUrl(true);
+    });
+    return;
+  }
   if (action === "evidence") {
     const block = main.querySelector("#para-"+target.dataset.index);
     main.querySelector(".evidence-focus")?.classList.remove("evidence-focus");
@@ -334,6 +407,7 @@ main.addEventListener("click", event => {
       run.level = nextLevel(run.level,isCorrect(item,recorded(run,id)));
       run.route.push(adaptiveItem(a,run).id);
     }
+    if (a.mode === "leveling" && run.index+1 === run.route.length) addPracticeRound(a,run);
     run.index++;
   }
   save();
@@ -345,22 +419,22 @@ function route() {
   const path = location.hash.slice(1);
   const isGrade10 = path === "grade-10" || path.startsWith("grade-10/");
   const id = isGrade10 ? path.slice("grade-10/".length) : path;
-  const inTargeted = id === "targeted" || id.startsWith("target-");
   library = libraries[isGrade10 ? 10 : 9];
   ({activities, items:allItems, saved} = library);
+  const a = Object.hasOwn(activities,id) ? activities[id] : null;
+  const sections = ["targeted","leveling","multi-select","practice","exams","resources"];
+  const section = sections.includes(id) ? id : a?.section ?? (a?.targeted ? "targeted" : "");
   document.title = "Reading Lab | Grade "+library.grade+" FAST Practice";
   document.querySelector(".brand").href = routeLink();
   document.querySelectorAll("[data-section]").forEach(link => { link.href = routeLink(link.dataset.section); });
   document.querySelectorAll("[data-grade]").forEach(link => {
-    link.href = link.dataset.grade === "9" ? (inTargeted ? "#targeted" : "#")
-      : (inTargeted ? "#grade-10/targeted" : "#grade-10");
+    link.href = link.dataset.grade === "9" ? "#"+section : "#grade-10"+(section ? "/"+section : "");
     if (Number(link.dataset.grade) === library.grade) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   });
-  const a = Object.hasOwn(activities,id) ? activities[id] : null;
   readPosition = {id:null,top:0};
   if (id === "targeted") { place = {id:null,screen:"targeted"}; renderTargeted(); return; }
-  if (!a) { place = {id:null,screen:"home"}; home(["practice","exams","resources"].includes(id) ? id : null); if (!id) window.scrollTo(0,0); return; }
+  if (!a) { place = {id:null,screen:"home"}; home(sections.includes(id) ? id : null); if (!id) window.scrollTo(0,0); return; }
   place = {id,screen:"activity"};
   window.scrollTo(0,0);
   const run = saved[id];
