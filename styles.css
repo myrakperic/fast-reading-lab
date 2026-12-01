@@ -64,8 +64,14 @@ h1[tabindex="-1"]:focus-visible{outline:none}
 .level-starts .btn{text-align:center}
 .level-results{padding-left:1.4rem}
 .level-results li{margin:.4rem 0}
-.tiger-celebration{margin:0 0 .7rem;padding:.65rem;border:1px solid #9caf72;border-radius:12px;background:#eaf5d2;color:var(--mint-ink)}
-.tiger-celebration strong{font-size:1.2rem}
-.tiger-line{display:flex;flex-wrap:wrap;gap:.25rem}
-.tiger-line img{display:block;width:clamp(6.5rem,18vw,9rem);height:auto;max-width:100%}
+.bank-cards .card h2{font-size:1.1rem;line-height:1.35;margin:.15rem 0 0}
+.item fieldset+fieldset{margin-top:1.3rem;padding-top:.9rem;border-top:1px solid var(--line)}
+.part-label{display:block;width:max-content;margin-bottom:.35rem;padding:.12rem .5rem;border-radius:6px;background:var(--lime-soft);color:var(--mint-ink);font:750 .9rem/1.5 system-ui,sans-serif}
+.practice-coaching h4{margin:.85rem 0 .2rem}
+.kitty-celebration,.perfect-celebration{margin:0 0 .7rem;padding:.65rem;border:1px solid #9caf72;border-radius:12px;background:#eaf5d2;color:var(--mint-ink)}
+.kitty-celebration strong,.perfect-celebration strong{font-size:1.2rem}
+.kitty-line{display:flex;flex-wrap:wrap;gap:.25rem}
+.kitty-line img{display:block;width:clamp(6.5rem,18vw,9rem);height:auto;max-width:100%}
+.perfect-celebration{border-color:#b57213;background:#fff4d8;color:#653700;text-align:center}
+.perfect-celebration img{display:block;width:min(100%,20rem);height:auto;margin:.2rem auto}
 

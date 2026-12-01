@@ -11,7 +11,7 @@ function createLibrary(grade, formSources, drillSource, descriptions, resources)
   const forms = formSources.map(parseForm);
   const drillPassages = addDrillCoaching(parseForm(drillSource));
   const targets = parseTargeted(window.targetedSources[grade]);
-  const {bank, multi, original} = practiceLibraries(grade,targets,drillPassages);
+  const {bank, legacyBank, multi, original} = practiceLibraries(grade,targets,drillPassages);
   const activities = Object.fromEntries([
     ...forms.map((passages,i) => ["exam-"+(i+1), {title:"Practice Exam "+(i+1),
       description:descriptions[i] ?? "Correct answers raise the challenge. Missed answers lower it when suitable questions remain.",
@@ -24,15 +24,18 @@ function createLibrary(grade, formSources, drillSource, descriptions, resources)
       ...start, title:start.label, description:path.description, mode:"leveling",
       section:"leveling", total:levelingRounds*questionsPerRound
     }])),
+    ...bank.flat().map(passage => [passage.id,{
+      title:passage.title, description:stageDescriptions[passage.stage], passages:[passage],
+      total:passage.items.length, mode:"drill", section:bankId(passage.stage), stage:passage.stage
+    }]),
     ...targets.map(passage=>[passage.id,{title:passage.title,
       description:targetedNames[grade][passage.benchmark], passages:[passage],
       total:passage.items.length, mode:"drill", targeted:true}])
   ]);
-  const items = Object.fromEntries([...forms.flat(), ...drillPassages, ...targets, ...original]
+  const items = Object.fromEntries([...forms.flat(), ...drillPassages, ...targets, ...original, ...bank.flat()]
     .flatMap(passage => passage.items.map(item => [item.id, {...item, passage}])));
-  const stagesByPassage = Object.fromEntries(bank.flat().map(passage => [passage.id,passage.stage]));
-  for (const item of Object.values(items)) {
-    item.stage = stagesByPassage[item.passageId];
+  for (const passage of legacyBank.flat()) {
+    passage.items.forEach(item => { items[item.id].stage = passage.stage; });
   }
   const storageKey = "reading-lab-grade-"+grade+"-v1";
   let saved = {};
@@ -40,7 +43,7 @@ function createLibrary(grade, formSources, drillSource, descriptions, resources)
     const existing = JSON.parse(localStorage.getItem(storageKey));
     if (existing && typeof existing === "object" && !Array.isArray(existing)) saved = existing;
   } catch { storageAvailable = false; }
-  return {grade, activities, items, storageKey, saved, resources, targets, bank};
+  return {grade, activities, items, storageKey, saved, resources, targets, bank, legacyBank};
 }
 const libraries = {
   9:createLibrary(9, window.readingForms, window.readingDrills, [
@@ -82,8 +85,8 @@ function libraryLink(activity) {
 function escape(value) {
   return String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
 }
-function link(text, href, extra = "") {
-  return '<a class="btn '+extra+'" href="'+href+'">'+text+'</a>';
+function link(text, href, extra = "", label = "") {
+  return '<a class="btn '+extra+'" href="'+href+'"'+(label ? ' aria-label="'+escape(label)+'"' : '')+'>'+text+'</a>';
 }
 function button(text, action, extra = "") {
   return '<button class="btn '+extra+'" data-action="'+action+'">'+text+'</button>';
@@ -121,7 +124,17 @@ function home(anchor) {
     </section>
     <section id="leveling" aria-labelledby="leveling-heading">
       <div class="section-head"><div><h2 id="leveling-heading">Leveling practice</h2>
-      <p>Choose a starting point. Answer two questions per passage to see what comes next. Labels describe practice difficulty.</p></div></div>
+      <p>Choose a level for independent practice or start an adaptive path. Labels describe practice difficulty.</p></div></div>
+      <div class="cards" aria-label="Practice sets by level">${library.bank.map((sets,index) => {
+        const stage = index+1;
+        const complete = sets.filter(set=>saved[set.id]?.done).length;
+        return `<article class="card leveling-card">
+          <h3>${practiceStages[stage]}</h3><p>${stageDescriptions[stage]}</p>
+          <span class="status">${complete} of ${sets.length} sets complete</span>
+          ${link("Browse "+sets.length+" "+practiceStages[stage]+" sets",routeLink(bankId(stage)),"light")}
+        </article>`;
+      }).join("")}</div>
+      <div class="section-head"><div><h3>Adaptive paths</h3><p>Your answers determine the next passage’s difficulty.</p></div></div>
       <div class="cards">${pathCards}</div>
     </section>
     <section id="multi-select" aria-labelledby="multi-select-heading">
@@ -149,33 +162,59 @@ function home(anchor) {
     </section>`,!anchor);
   if (anchor) document.getElementById(anchor)?.scrollIntoView();
 }
+function renderPracticeBank(stage) {
+  const sets = library.bank[stage-1];
+  const done = sets.filter(set=>saved[set.id]?.done).length;
+  setMain(`<section class="target-intro">
+    <div class="eyebrow">Grade ${library.grade} · Leveling practice</div>
+    <h1 class="page-title" tabindex="-1">${practiceStages[stage]} practice sets</h1>
+    <p>${stageDescriptions[stage]} Each set has vocabulary in context, a multi-select question, a linked Part A and Part B, and another reading question. Check each answer for immediate feedback.</p>
+    <div class="actions">${link("All practice levels",routeLink("leveling"),"light")}</div>
+    <p class="target-progress"><strong>${done} of ${sets.length} sets complete</strong></p>
+    </section><section class="cards bank-cards" aria-label="Practice sets">
+    ${sets.map(set=>{
+      const run = saved[set.id];
+      const status = run?.done ? score(run)+"/"+set.items.length+" correct" : run ? "In progress" : set.genre;
+      const action = run?.done ? "View results" : run ? "Resume" : "Start set";
+      return `<article class="card"><h2>${escape(set.title)}</h2><p>${escape(status)}</p>
+        ${link(action,routeLink(set.id),"light",action+" · "+set.title)}</article>`;
+    }).join("")}
+    </section>`);
+  window.scrollTo(0,0);
+}
 function intro(a) {
   const fixed = a.mode === "fixed", adaptive = a.mode === "adaptive";
   const details = fixed ? "Check each answer to see the explanation and supporting text. You can skip questions and return to them before finishing."
     : adaptive ? "Check each answer to see the explanation and supporting text. Your answer helps choose the next question."
-      : a.mode === "leveling" ? "Check each answer for coaching. Two correct answers raise the next passage’s difficulty when a harder stage is available. One correct keeps the same stage. Zero correct steps back when the path has an earlier stage."
+      : a.mode === "leveling" ? "Check each answer for coaching. Three or four correct answers raise the challenge when a harder stage is available. Two keep the same stage. One or zero steps back when the path has an earlier stage."
       : "Select your answer, then check it to see the explanation and supporting text.";
   setMain(`<section class="panel intro">
     <span class="chip ${adaptive ? "mint" : ""}">Grade ${library.grade} · ${activityType(a)}</span>
     <h1 class="page-title" tabindex="-1">${a.title}</h1>
     <p>${a.description}</p><p>${a.total} questions. ${details}</p>
-    <p>On multi-select questions, pick the number shown. Checking an answer records your choice. Credit requires selecting every correct choice.</p>
+    <p>On multi-select questions, pick the number shown. ${a.stage || a.mode === "leveling" ?
+      "For Part A and Part B, select one answer in each part before checking them together." : "Checking an answer records your choice. Credit requires selecting every correct choice."}</p>
     <div class="actions">${button("Begin","begin")}${link("Back to library",libraryLink(a),"light")}</div>
     </section>`);
 }
 function createRun(a) {
   const run = {index:0, level:a.mode === "adaptive" ? 1 : 2, route:[], answers:{}, locked:{}, flags:{}, done:false};
   if (a.mode === "adaptive") run.route = [adaptiveItem(a,run).id];
-  else if (a.mode === "leveling") addPracticeRound(a,run);
+  else if (a.mode === "leveling") {
+    run.practiceRoundSize = questionsPerRound;
+    addPracticeRound(a,run);
+  }
   else run.route = a.passages.flatMap(p => p.items.map(item => item.id));
   return run;
 }
 function addPracticeRound(a,run) {
-  const passage = nextPracticePassage(a,run,allItems,library.bank);
+  const bank = run.practiceRoundSize ? library.bank : library.legacyBank;
+  const passage = nextPracticePassage(a,run,allItems,bank,saved);
   run.route.push(...passage.items.map(item => item.id));
 }
 function activityType(a) {
   if (a.mode === "leveling") return "Leveling practice";
+  if (a.stage) return practiceStages[a.stage]+" practice";
   if (a.section === "multi-select") return "Multi-select practice";
   if (a.mode === "drill") return "Skill practice";
   return a.mode === "adaptive" ? "Adaptive exam" : "Full-length exam";
@@ -196,51 +235,76 @@ function passageHtml(item, highlight) {
       : '<h3>'+escape(block.text)+'</h3>').join("")}</article>`;
 }
 function questionHtml(item, picks, graded, controls) {
-  const multi = item.key.length > 1;
-  return `<section class="panel item"><fieldset>
-    <legend>${escape(item.stem)}</legend>
+  const multi = !item.parts && item.key.length > 1;
+  const groups = item.parts ?? [{stem:item.stem,start:0,end:item.options.length}];
+  return `<section class="panel item">${groups.map((part,partIndex)=>`<fieldset>
+    <legend>${part.label ? '<span class="part-label">'+part.label+'</span>' : ""}${escape(part.stem)}</legend>
     <p class="muted">${multi ? "Select "+item.key.length+" answers." : "Select one answer."}</p>
-    ${item.options.map((option,i) => {
+    ${item.options.slice(part.start,part.end).map((option,offset) => {
+      const i = part.start+offset;
       const selected = picks.includes(i), marked = graded ? option.correct ? "right" : selected ? "wrong" : "" : "";
-      return '<label class="option '+marked+'"><input name="choice" type="'+(multi ? "checkbox" : "radio")+'" value="'+i+'" '+(selected ? "checked " : "")+(graded ? "disabled" : "")+'><span><b>'+String.fromCharCode(65+i)+'.</b> '+escape(option.text)+
+      return '<label class="option '+marked+'"><input data-choice name="choice-'+partIndex+'" type="'+(multi ? "checkbox" : "radio")+'" value="'+i+'" '+(selected ? "checked " : "")+(graded ? "disabled" : "")+'><span><b>'+String.fromCharCode(65+offset)+'.</b> '+escape(option.text)+
         (graded && option.correct ? ' <strong>· Correct choice</strong>' : graded && selected ? ' <strong>· Incorrect choice</strong>' : '')+'</span></label>';
-    }).join("")}</fieldset>${controls}</section>`;
+    }).join("")}</fieldset>`).join("")}${controls}</section>`;
 }
 let danceSequence = 0;
 function nextDanceUrl() {
   return "./celebration-cat.gif?play=2-"+(++danceSequence);
 }
-function feedback(item, picks, celebrate = false, streak = 0) {
+function feedback(item, picks, celebrate = false, streak = 0, perfectLabel = "") {
   const correct = isCorrect(item,picks);
   const found = picks.filter(index => item.key.includes(index)).length;
-  const message = correct ? "Correct" : !picks.length ? "Unanswered" : item.key.length > 1
+  const message = correct ? "Correct" : !picks.length ? "Unanswered" : item.parts
+    ? "You answered "+found+" of 2 parts correctly." : item.key.length > 1
     ? "You found "+found+" of "+item.key.length+" correct choices." : "Review this answer";
   const label = evidenceLabel(item.passage);
   const playDance = celebrate && correct && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   return `<div class="feedback ${correct ? "" : "missed"}" tabindex="-1">
-    ${streak ? tigerCelebration(streak,playDance) : correct ? `<div class="correct-celebration">
+    ${perfectLabel ? perfectCelebration(perfectLabel,playDance) : ""}
+    ${streak ? kittyCelebration(streak,playDance) : correct ? `<div class="correct-celebration">
       <img src="${playDance ? nextDanceUrl() : "./celebration-cat.png"}" alt="" width="96" height="96">
       <div><strong>${message}</strong><p>Nice work!</p>
       <button class="replay-dance" type="button" data-action="replay-dance">Replay cat dance</button></div>
     </div>` : `<strong>${message}</strong>`}
     <p>${escape(item.explanation)}</p>
-    <p class="muted">ELA.${library.grade}.${item.benchmark} · ${item.category}</p>
+    <p class="muted">${item.benchmark ? "ELA."+library.grade+"."+item.benchmark+" · " : ""}${item.skill ?? item.category}</p>
     <div class="actions"><span>Supporting text</span>${item.evidence.map(n => '<button class="inline-button" data-action="evidence" data-index="'+n+'">'+label+' '+n+'</button>').join("")}</div>
     ${practiceChoiceReview(item,picks,library.grade)}</div>`;
 }
-let tigerSequence = 0;
-function tigerUrl(play) {
-  return play ? "./tiger-jump.gif?play="+tigerSequence : "./tiger-still.png";
+let celebrationSequence = 0;
+function celebrationUrl(name, play) {
+  return play ? "./"+name+".gif?play="+celebrationSequence : "./"+name+"-still.png";
 }
-function tigerCelebration(streak, play) {
-  tigerSequence++;
-  const images = `<img src="${tigerUrl(play)}" alt="" width="128" height="128">`.repeat(streak);
-  return `<div class="tiger-celebration">
+function replayCelebration(name, text) {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "" :
+    `<button class="replay-dance" type="button" data-action="replay-celebration" data-asset="${name}">${text}</button>`;
+}
+function kittyCelebration(streak, play) {
+  celebrationSequence++;
+  const images = `<img src="${celebrationUrl("kitty-jump",play)}" alt="" width="128" height="128">`.repeat(streak);
+  return `<div class="kitty-celebration" data-celebration>
     <strong role="status">Correct! ${streak} in a row</strong>
-    <div class="tiger-line" aria-hidden="true">${images}</div>
-    ${window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "" :
-      `<button class="replay-dance" type="button" data-action="replay-tigers">Replay tiger jumps</button>`}
+    <div class="kitty-line" aria-hidden="true">${images}</div>
+    ${replayCelebration("kitty-jump","Replay kitty jumps")}
     </div>`;
+}
+function perfectCelebration(label, play) {
+  celebrationSequence++;
+  return `<div class="perfect-celebration" data-celebration>
+    <strong role="status">${label}</strong>
+    <img src="${celebrationUrl("tiger-roar",play)}" alt="" width="256" height="256">
+    ${replayCelebration("tiger-roar","Replay tiger roar")}
+    </div>`;
+}
+function perfectPracticeLabel(a,run) {
+  const size = a.mode === "leveling" ? run.practiceRoundSize ?? 2 : a.total;
+  if ((a.mode !== "drill" && a.mode !== "leveling") || (run.index+1)%size) return "";
+  const last = run.index+1;
+  const round = run.route.slice(last-size,last);
+  if (!round.every(id=>isCorrect(allItems[id],recorded(run,id)))) return "";
+  const bankComplete = a.stage && library.bank[a.stage-1].every(set =>
+    set.id === place.id || (saved[set.id]?.done && score(saved[set.id]) === set.items.length));
+  return bankComplete ? "Perfect level! All 30 sets correct." : "Perfect set! Every answer is correct.";
 }
 function mapHtml(run) {
   return `<details class="panel test-tools" ${main.querySelector(".test-tools")?.open ? "open" : ""}>
@@ -253,22 +317,23 @@ function renderSession(a, run, {focus = true, celebrate = false} = {}) {
   const id = run.route[run.index], item = allItems[id], picks = run.answers[id] ?? [];
   const fixed = a.mode === "fixed", leveling = a.mode === "leveling";
   const graded = !!run.locked[id];
-  const total = a.total, end = run.index+1 === total;
+  const total = activityTotal(a,run), end = run.index+1 === total;
+  const size = run.practiceRoundSize ?? 2;
   const note = activityType(a);
-  const lastInPassage = leveling && (run.index+1)%questionsPerRound === 0;
+  const lastInPassage = leveling && (run.index+1)%size === 0;
   const streak = !fixed && a.mode !== "adaptive" && graded ? currentStreak(run,allItems) : 0;
   const next = fixed && end ? button("Review and finish","submit",graded ? "" : "light") :
     button(end ? "See results" : lastInPassage ? "Next passage" : graded ? "Next question" : "Skip question","next",graded ? "" : "light");
-  const controls = (graded ? feedback(item,picks,celebrate,streak) : "")+'<div class="actions">'+
-    (graded ? "" : button("Check answer","lock"))+(graded || fixed ? next : "")+
+  const controls = (graded ? feedback(item,picks,celebrate,streak,perfectPracticeLabel(a,run)) : "")+'<div class="actions">'+
+    (graded ? "" : button(item.parts ? "Check both answers" : "Check answer","lock"))+(graded || fixed ? next : "")+
     (fixed && run.index > 0 ? button("Previous","prev","light") : "")+
     (fixed ? button(run.flags[id] ? "Remove flag" : "Flag for review","flag","light") : "")+
     '</div><p class="notice" data-notice role="status" hidden></p>';
   const leave = link("Save and exit",libraryLink(a),"light");
-  setMain(heading(a,note,leave)+`<div class="progress-row"><span>Question ${run.index+1} of ${a.total}</span>
-    <progress aria-label="Questions checked" max="${a.total}" value="${answeredCount(run)}"></progress>
+  setMain(heading(a,note,leave)+`<div class="progress-row"><span>Question ${run.index+1} of ${total}</span>
+    <progress aria-label="Questions checked" max="${total}" value="${answeredCount(run)}"></progress>
     ${a.mode === "adaptive" ? '<span class="chip">'+tiers[item.difficulty]+'</span>' : ""}
-    ${leveling ? `<span class="chip mint">${practiceStages[item.stage]} · Passage ${Math.floor(run.index/questionsPerRound)+1} of ${levelingRounds}</span>` : ""}
+    ${leveling ? `<span class="chip mint">${practiceStages[item.stage]} · Passage ${Math.floor(run.index/size)+1} of ${levelingRounds}</span>` : ""}
     ${fixed ? button("Submit exam","submit","light") : ""}</div>
     <div class="workbench">${passageHtml(item,graded)}${questionHtml(item,picks,graded,controls)}</div>${fixed ? mapHtml(run) : ""}`,focus);
   const reading = main.querySelector(".reading");
@@ -278,25 +343,34 @@ function renderSession(a, run, {focus = true, celebrate = false} = {}) {
 }
 function results(a, run) {
   const accuracy = score(run);
+  const total = activityTotal(a,run);
+  const size = run.practiceRoundSize ?? 2;
   const stats = Object.values(categories).flatMap(category => {
     const items = run.route.map(id => allItems[id]).filter(item => item.category === category);
     if (!items.length) return [];
     const count = items.filter(item => isCorrect(item,recorded(run,item.id))).length;
     return ['<div class="metric"><strong>'+count+'/'+items.length+'</strong>'+category+'</div>'];
   });
-  const multi = run.route.map(id=>allItems[id]).filter(item=>item.key.length>1);
-  if (multi.length) stats.push('<div class="metric"><strong>'+multi.filter(item=>isCorrect(item,recorded(run,item.id))).length+'/'+multi.length+'</strong>Multi-select</div>');
+  const questions = run.route.map(id=>allItems[id]);
+  for (const [label,group] of [
+    ["Multi-select",questions.filter(item=>!item.parts && item.key.length>1)],
+    ["Part A and Part B",questions.filter(item=>item.parts)]
+  ]) {
+    if (group.length) stats.push('<div class="metric"><strong>'+group.filter(item=>isCorrect(item,recorded(run,item.id))).length+'/'+group.length+'</strong>'+label+'</div>');
+  }
   const rounds = a.mode === "leveling" ? Array.from({length:levelingRounds}, (_,index) => {
-    const items = run.route.slice(index*questionsPerRound,(index+1)*questionsPerRound).map(id=>allItems[id]);
+    const items = run.route.slice(index*size,(index+1)*size).map(id=>allItems[id]);
     const correct = items.filter(item=>isCorrect(item,recorded(run,item.id))).length;
     return `<li><strong>${practiceStages[items[0].stage]}</strong> · ${escape(items[0].passage.title)} · ${correct}/${items.length} correct</li>`;
   }).join("") : "";
+  const perfect = accuracy === total ? perfectPracticeLabel(a,run) : "";
   setMain(heading(a,"Results",link("Back to library",libraryLink(a),"light"))+
-    `<section class="panel"><h2 class="page-title">${accuracy} of ${a.total} correct</h2>
-    <p class="muted">Practice accuracy · ${Math.round(accuracy/a.total*100)}%</p>
+    `<section class="panel"><h2 class="page-title">${accuracy} of ${total} correct</h2>
+    <p class="muted">Practice accuracy · ${Math.round(accuracy/total*100)}%</p>
+    ${perfect ? perfectCelebration(perfect,false) : ""}
     ${rounds ? `<h3>Your passage results</h3><ol class="level-results">${rounds}</ol><p class="muted">These are practice results. Florida FAST reports official achievement levels.</p>` : ""}
     <div class="overview">${stats.join("")}</div><div class="actions">
-    ${button("Review all answers","review")}${accuracy < a.total ? button("Review missed answers","mistakes","light") : ""}
+    ${button("Review all answers","review")}${accuracy < total ? button("Review missed answers","mistakes","light") : ""}
     ${button("Start a new attempt","restart","light")}</div></section>`);
 }
 function review(a, run) {
@@ -321,7 +395,7 @@ function updateProgress(a,run) {
 function submitDialog(a, run, restart = false) {
   const dialog = document.createElement("dialog");
   dialog.className = "dialog";
-  const left = a.total-answeredCount(run);
+  const left = activityTotal(a,run)-answeredCount(run);
   const title = restart ? "Start a new attempt?" : "Submit this exam?";
   const message = restart ? "This replaces the saved attempt and its answer review." : (left ? left+" question"+(left===1 ? " has" : "s have")+" yet to be checked. " : "")+"Submitting opens your score and the answer explanations.";
   dialog.innerHTML = '<h2>'+title+'</h2><p>'+message+'</p><form method="dialog" class="actions"><button class="btn light" value="cancel" autofocus>Cancel</button><button class="btn" value="confirm">'+(restart?"Start over":"Submit exam")+'</button></form>';
@@ -339,9 +413,9 @@ function finish(a,run) { run.done = true; save(); results(a,run); window.scrollT
 
 main.addEventListener("change", event => {
   const input = event.target;
-  if (input.name !== "choice" || !place.id) return;
+  if (!input.matches("input[data-choice]") || !place.id) return;
   const a = activities[place.id], run = saved[place.id], item = allItems[run.route[run.index]];
-  const selected = [...main.querySelectorAll('input[name="choice"]:checked')].map(node => Number(node.value));
+  const selected = [...main.querySelectorAll("input[data-choice]:checked")].map(node => Number(node.value));
   run.answers[item.id] = selected;
   save();
   updateProgress(a,run);
@@ -358,10 +432,10 @@ main.addEventListener("click", event => {
     if (cat) cat.src = nextDanceUrl();
     return;
   }
-  if (action === "replay-tigers") {
-    tigerSequence++;
-    target.closest(".tiger-celebration").querySelectorAll("img").forEach(image => {
-      image.src = tigerUrl(true);
+  if (action === "replay-celebration") {
+    celebrationSequence++;
+    target.closest("[data-celebration]").querySelectorAll("img").forEach(image => {
+      image.src = celebrationUrl(target.dataset.asset,true);
     });
     return;
   }
@@ -386,9 +460,13 @@ main.addEventListener("click", event => {
   const id = run.route[run.index], item = allItems[id];
   if (action === "lock") {
     const picks = run.answers[id] ?? [];
-    if (picks.length !== item.key.length) {
+    const complete = item.parts
+      ? item.parts.every(part=>picks.filter(i=>i>=part.start && i<part.end).length === 1)
+      : picks.length === item.key.length;
+    if (!complete) {
       const notice = main.querySelector("[data-notice]");
-      notice.textContent = "Select exactly "+item.key.length+" "+(item.key.length === 1 ? "answer" : "answers")+" before continuing.";
+      notice.textContent = item.parts ? "Select one answer in Part A and one answer in Part B."
+        : "Select exactly "+item.key.length+" "+(item.key.length === 1 ? "answer" : "answers")+" before continuing.";
       notice.hidden = false;
       return;
     }
@@ -402,7 +480,7 @@ main.addEventListener("click", event => {
   if (action === "prev") run.index--;
   if (action === "jump") run.index = Number(target.dataset.index);
   if (action === "next") {
-    if (run.index+1 === a.total) { finish(a,run); return; }
+    if (run.index+1 === activityTotal(a,run)) { finish(a,run); return; }
     if (a.mode === "adaptive") {
       run.level = nextLevel(run.level,isCorrect(item,recorded(run,id)));
       run.route.push(adaptiveItem(a,run).id);
@@ -423,7 +501,8 @@ function route() {
   ({activities, items:allItems, saved} = library);
   const a = Object.hasOwn(activities,id) ? activities[id] : null;
   const sections = ["targeted","leveling","multi-select","practice","exams","resources"];
-  const section = sections.includes(id) ? id : a?.section ?? (a?.targeted ? "targeted" : "");
+  const stage = Number(/^level-bank-([1-6])$/.exec(id)?.[1]);
+  const section = sections.includes(id) || stage ? id : a?.section ?? (a?.targeted ? "targeted" : "");
   document.title = "Reading Lab | Grade "+library.grade+" FAST Practice";
   document.querySelector(".brand").href = routeLink();
   document.querySelectorAll("[data-section]").forEach(link => { link.href = routeLink(link.dataset.section); });
@@ -434,6 +513,7 @@ function route() {
   });
   readPosition = {id:null,top:0};
   if (id === "targeted") { place = {id:null,screen:"targeted"}; renderTargeted(); return; }
+  if (stage) { place = {id:null,screen:"practice-bank"}; renderPracticeBank(stage); return; }
   if (!a) { place = {id:null,screen:"home"}; home(sections.includes(id) ? id : null); if (!id) window.scrollTo(0,0); return; }
   place = {id,screen:"activity"};
   window.scrollTo(0,0);

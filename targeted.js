@@ -87,15 +87,20 @@ function practiceChoiceReview(item,picks,grade) {
   const tip = item.evidenceQuestion
     ? "Underline the part of the claim you need to prove. Choose the passage section that directly proves it, even if another section discusses the same topic."
     : practiceTip(item,grade);
-  return `<section class="practice-coaching" aria-label="Practice coaching">
-    ${tip ? '<div class="strategy"><strong>Try this strategy</strong><p>'+escape(tip)+'</p></div>' : ''}
-    <h3>Why each choice fits or falls short</h3>
-    <ol class="choice-review" type="A">${item.options.map((option,index)=>{
+  const groups = item.parts ?? [{start:0,end:item.options.length}];
+  const explanations = groups.map(part => `
+    ${part.label ? '<h4>'+part.label+'</h4>' : ''}
+    <ol class="choice-review" type="A">${item.options.slice(part.start,part.end).map((option,offset)=>{
+    const index = part.start+offset;
     const state=option.correct
       ? (picks.includes(index) ? "Correct · Selected" : "Correct · Missed")
       : (picks.includes(index) ? "Incorrect · Selected" : "Incorrect choice");
     return '<li><strong>'+state+'</strong><p>'+escape(option.reason)+'</p>'+
       option.refs.map(n=>'<button class="inline-button" data-action="evidence" data-index="'+n+'">'+label+' '+n+'</button>').join(" ")+'</li>';
-  }).join("")}</ol></section>`;
+  }).join("")}</ol>`).join("");
+  return `<section class="practice-coaching" aria-label="Practice coaching">
+    ${tip ? '<div class="strategy"><strong>Try this strategy</strong><p>'+escape(tip)+'</p></div>' : ''}
+    <h3>Why each choice fits or falls short</h3>
+    ${explanations}</section>`;
 }
 

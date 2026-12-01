@@ -1,8 +1,16 @@
 "use strict";
 
 const practiceStages = ["", "Level 1", "Level 2", "Upper Level 2", "Level 3", "Level 4", "Level 5"];
+const stageDescriptions = [
+  "", "Find explicit details and use nearby clues to figure out word meanings.",
+  "Connect a character’s actions or an author’s ideas across paragraphs.",
+  "Distinguish strong evidence from details that are only related.",
+  "Make inferences and explain how details develop a central idea or theme.",
+  "Analyze implications, rhetorical choices, and the effects of structure.",
+  "Weigh competing evidence, qualified claims, and interpretations."
+];
 const levelingRounds = 3;
-const questionsPerRound = 2;
+const questionsPerRound = 4;
 const levelingPaths = [
   {title:"Build foundations", description:"Start with clear events, explicit ideas, and evidence you can find in one paragraph. Work up to short inferences across paragraphs.", starts:[
     {id:"level-1-2", start:1, min:1, max:2, label:"Level 1 to 2"},
@@ -26,7 +34,7 @@ const levelingAlternates = {
 
 function practiceLibraries(grade, targets, drills) {
   const original = parseTargeted(window.levelingSources[grade]);
-  const bank = levelingAlternates[grade].map((ids, index) =>
+  const legacyBank = levelingAlternates[grade].map((ids, index) =>
     [original[index], ...ids.map(id => targets.find(p => p.id === "target-"+id))]
       .map(passage => {
         const items = passage === original[index]
@@ -39,17 +47,23 @@ function practiceLibraries(grade, targets, drills) {
     ...passage,
     items:passage.items.filter(item => item.key.length > 1)
   }));
-  return {bank, multi, original};
+  return {bank:createPracticeBank(grade), legacyBank, multi, original};
 }
 
-function nextPracticePassage(activity, run, items, bank) {
-  const previous = run.route.slice(-questionsPerRound).map(id => items[id]);
+function nextPracticePassage(activity, run, items, bank, saved) {
+  const size = run.practiceRoundSize ?? 2;
+  const previous = run.route.slice(-size).map(id => items[id]);
   const used = new Set(run.route.map(id => items[id].passageId));
   const score = previous.filter(item => isCorrect(item,run.answers[item.id])).length;
-  const change = score >= 2 ? 1 : score === 0 ? -1 : 0;
+  const change = score >= Math.ceil(size*.75) ? 1 : score <= Math.floor(size*.25) ? -1 : 0;
   const current = previous[0]?.stage ?? activity.start;
   const stage = previous.length ? Math.max(activity.min,Math.min(activity.max,current+change)) : activity.start;
-  return bank[stage-1].find(passage => !used.has(passage.id));
+  const available = bank[stage-1].filter(passage => !used.has(passage.id));
+  return available.find(passage => !saved[passage.id]?.done) ?? available[0];
+}
+
+function activityTotal(activity, run) {
+  return activity.mode === "leveling" && run ? levelingRounds*(run.practiceRoundSize ?? 2) : activity.total;
 }
 
 function currentStreak(run, items, checkedIndex = run.index) {
