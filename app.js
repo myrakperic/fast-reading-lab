@@ -164,17 +164,22 @@ function questionHtml(item, picks, graded, controls) {
         (graded && option.correct ? ' <strong>· Correct choice</strong>' : graded && selected ? ' <strong>· Incorrect choice</strong>' : '')+'</span></label>';
     }).join("")}</fieldset>${controls}</section>`;
 }
+let danceSequence = 0;
+function nextDanceUrl() {
+  return "./celebration-cat.gif?play=2-"+(++danceSequence);
+}
 function feedback(item, picks, celebrate = false) {
   const correct = isCorrect(item,picks);
   const found = picks.filter(index => item.key.includes(index)).length;
   const message = correct ? "Correct" : !picks.length ? "Unanswered" : item.key.length > 1
     ? "You found "+found+" of "+item.key.length+" correct choices." : "Review this answer";
   const label = evidenceLabel(item.passage);
+  const playDance = celebrate && correct && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   return `<div class="feedback ${correct ? "" : "missed"}" role="status" tabindex="-1">
-    ${celebrate && correct ? `<div class="correct-celebration">
-      <picture><source media="(prefers-reduced-motion: reduce)" srcset="./celebration-cat.png">
-      <img src="./celebration-cat.gif?${encodeURIComponent(item.id)}" alt="" width="96" height="96"></picture>
-      <div><strong>${message}</strong><p>Nice work!</p></div>
+    ${correct ? `<div class="correct-celebration">
+      <img src="${playDance ? nextDanceUrl() : "./celebration-cat.png"}" alt="" width="96" height="96">
+      <div><strong>${message}</strong><p>Nice work!</p>
+      <button class="replay-dance" type="button" data-action="replay-dance">Replay cat dance</button></div>
     </div>` : `<strong>${message}</strong>`}
     <p>${escape(item.explanation)}</p>
     <p class="muted">ELA.${library.grade}.${item.benchmark} · ${item.category}</p>
@@ -282,6 +287,11 @@ main.addEventListener("click", event => {
   const target = event.target.closest("[data-action]");
   if (!target || !place.id) return;
   const a = activities[place.id], run = saved[place.id], action = target.dataset.action;
+  if (action === "replay-dance") {
+    const cat = target.closest(".correct-celebration")?.querySelector("img");
+    if (cat) cat.src = nextDanceUrl();
+    return;
+  }
   if (action === "evidence") {
     const block = main.querySelector("#para-"+target.dataset.index);
     main.querySelector(".evidence-focus")?.classList.remove("evidence-focus");
