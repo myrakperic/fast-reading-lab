@@ -1,0 +1,363 @@
+"use strict";
+
+const main = document.querySelector("main");
+const drills = [
+  {title:"Multi-select essentials", description:"Find every answer the question asks for and check each one against the text."},
+  {title:"Evidence and inference", description:"Pick details that explain an inference, especially when other details are true but irrelevant."},
+  {title:"Words and comparisons", description:"Use context and comparison to explain what a writer means and how the writer shows it."}
+];
+let storageAvailable = true;
+function createLibrary(grade, formSources, drillSource, descriptions, resources) {
+  const forms = formSources.map(parseForm);
+  const drillPassages = parseForm(drillSource);
+  const targets = parseTargeted(window.targetedSources[grade]);
+  const activities = Object.fromEntries([
+    ...forms.map((passages,i) => ["exam-"+(i+1), {title:"Practice Exam "+(i+1),
+      description:descriptions[i] ?? "Correct answers raise the challenge. Missed answers lower it when suitable questions remain.",
+      passages, total:40, mode:i === 4 ? "adaptive" : "fixed"}]),
+    ...drillPassages.map((passage,i) => ["drill-"+(i+1), {...drills[i], passages:[passage],
+      total:passage.items.length, mode:"drill"}]),
+    ...targets.map(passage=>[passage.id,{title:passage.title,
+      description:targetedNames[grade][passage.benchmark], passages:[passage],
+      total:passage.items.length, mode:"drill", targeted:true}])
+  ]);
+  const items = Object.fromEntries([...forms.flat(), ...drillPassages, ...targets]
+    .flatMap(passage => passage.items.map(item => [item.id, {...item, passage}])));
+  const storageKey = "reading-lab-grade-"+grade+"-v1";
+  let saved = {};
+  try {
+    const existing = JSON.parse(localStorage.getItem(storageKey));
+    if (existing && typeof existing === "object" && !Array.isArray(existing)) saved = existing;
+  } catch { storageAvailable = false; }
+  return {grade, activities, items, storageKey, saved, resources, targets};
+}
+const libraries = {
+  9:createLibrary(9, window.readingForms, window.readingDrills, [
+    "Start with a literary excerpt, a poem, two articles, and paired texts.",
+    "Read about hidden contributions, public spaces, and evidence behind decisions.",
+    "Read across fiction, poetry, and arguments about how communities solve problems.",
+    "Study how authors use details, examples, and comparisons to make a point."
+  ], [
+    ["Grade 9 sample items and key","https://flfast.org/content/contentresources/en/2025_FAST_9R_Answer%20Key_CBT.pdf"],
+    ["Grade 9 released test guide","https://flfast.org/content/contentresources/en/2025%20Test%20Release%20Support%20Document%20Practice%20Test%20Reading%20Grade%209_508.pdf"],
+    ["Willa Cather source text","https://www.gutenberg.org/ebooks/25586"]
+  ]),
+  10:createLibrary(10, window.readingForms10, window.readingDrills10, [
+    "Analyze shifts in perspective and compare arguments about how to measure change.",
+    "Read about preservation, scientific evidence, and difficult public choices.",
+    "Follow how writers use structure and competing evidence to complicate an idea.",
+    "Compare how authors build meaning through imagery, rhetoric, and evidence."
+  ], [
+    ["Grade 10 sample items and key","https://flfast.org/content/contentresources/en/2025_FAST_10R_Answer%20Key_CBT_508.pdf"],
+    ["Grade 10 released test guide","https://flfast.org/content/contentresources/en/2024%20Test%20Release%20Support%20Document_FINAL_508.pdf"],
+    ["Hannah Flagg Gould source text","https://www.gutenberg.org/ebooks/11432"]
+  ])
+};
+let library, activities, allItems, saved;
+let reviewFilter = "all";
+let place = {id:null, screen:"home"};
+let readPosition = {id:null, top:0};
+
+function save() {
+  try { localStorage.setItem(library.storageKey, JSON.stringify(saved)); }
+  catch { storageAvailable = false; }
+}
+function routeLink(id = "") {
+  return library.grade === 9 ? "#"+id : "#grade-10"+(id ? "/"+id : "");
+}
+function libraryLink(activity) {
+  return routeLink(activity.targeted ? "targeted" : activity.mode === "drill" ? "practice" : "exams");
+}
+function escape(value) {
+  return String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
+}
+function link(text, href, extra = "") {
+  return '<a class="btn '+extra+'" href="'+href+'">'+text+'</a>';
+}
+function button(text, action, extra = "") {
+  return '<button class="btn '+extra+'" data-action="'+action+'">'+text+'</button>';
+}
+function setMain(html, focus = true) {
+  main.innerHTML = html;
+  if (focus) main.querySelector("h1")?.focus({preventScroll:true});
+}
+function home(anchor) {
+  const card = (id, i) => {
+    const a = activities[id], run = saved[id];
+    const tag = a.mode === "adaptive" ? "Adaptive · 40 questions" : a.mode === "fixed" ? a.total+" questions" : a.total+" questions · instant feedback";
+    const status = run?.done ? "Completed · "+score(run)+"/"+a.total : run ? "In progress · "+answeredCount(run)+"/"+a.total+" answered" : "";
+    const cta = run?.done ? "View results" : run ? "Resume" : a.mode === "drill" ? "Start set" : "Open exam";
+    return '<article class="card '+(a.mode === "adaptive" ? "adaptive" : "")+'"><span class="chip '+(a.mode === "adaptive" ? "mint" : "")+'">'+tag+'</span><h3>'+a.title+'</h3><p>'+a.description+'</p>'+
+      (status ? '<span class="status">'+status+'</span>' : '')+link(cta,routeLink(id),i === 0 && a.mode === "drill" ? "" : "light")+'</article>';
+  };
+  const ids = Object.keys(activities);
+  setMain(`
+    <section class="hero" aria-labelledby="home-title">
+      <div><div class="eyebrow">Grade ${library.grade} · ELA Reading</div>
+      <h1 id="home-title" tabindex="-1">Read closely.<br><em>Choose wisely.</em></h1>
+      <p>Practice the skills behind Florida FAST Reading, learn how to choose more than one correct answer, and work through five full-length practice exams with instant feedback.</p>
+      <div class="actions">${link("Targeted practice",routeLink("targeted"),"green")}${link("Start multi-select practice",routeLink("drill-1"),"ghost")}${link("Browse exams",routeLink("exams"),"ghost")}</div></div>
+      <aside class="sample" aria-label="Example of checking a multi-select answer"><span class="chip">Multi-select</span>
+      <strong>Which two details support the claim?</strong>
+      <div class="selected">✓ A detail that explains why</div><div>□ A true detail about a different idea</div><div class="selected">✓ A detail that shows the result</div></aside>
+    </section>
+    <section id="practice" aria-labelledby="practice-heading">
+      <div class="section-head"><div><h2 id="practice-heading">Skill practice</h2><p>Check each answer and see the evidence while you practice.</p></div></div>
+      <div class="cards">${ids.filter(id => id.startsWith("drill-")).map(card).join("")}</div>
+    </section>
+    <section id="exams" aria-labelledby="exams-heading">
+      <div class="section-head"><div><h2 id="exams-heading">Practice exams</h2><p>Check each answer as you go. Review all your answers when you finish.</p></div></div>
+      <div class="cards exams">${ids.filter(id => id.startsWith("exam-")).map(card).join("")}</div>
+    </section>
+    <section id="resources" aria-labelledby="resources-heading">
+      <div class="section-head"><div><h2 id="resources-heading">Official Florida resources</h2>
+      <p>Reading Lab uses Florida’s Grade ${library.grade} blueprint as a guide. These forms include original passages and a public-domain selection from Florida’s sample. Your practice results ${storageAvailable ? "are saved in this browser" : "can be kept for this open page only"}.</p></div></div>
+      <div class="panel resources">
+        <a href="https://flfast.org/families.html" target="_blank" rel="noopener">Florida testing portal</a>
+        <a href="https://cdn.fldoe.org/core/fileparse.php/20102/urlt/TDS-FAST-ELA.pdf" target="_blank" rel="noopener">FAST Reading blueprint</a>
+        ${library.resources.map(([label,url]) => '<a href="'+url+'" target="_blank" rel="noopener">'+label+'</a>').join("")}
+      </div>
+    </section>`,!anchor);
+  if (anchor) document.getElementById(anchor)?.scrollIntoView();
+}
+function intro(a) {
+  const fixed = a.mode === "fixed", adaptive = a.mode === "adaptive";
+  const details = fixed ? "Check each answer to see the explanation and supporting text. You can skip questions and return to them before finishing."
+    : adaptive ? "Check each answer to see the explanation and supporting text. Your answer helps choose the next question."
+      : "Select your answer, then check it to see the explanation and supporting text.";
+  setMain(`<section class="panel intro">
+    <span class="chip ${adaptive ? "mint" : ""}">Grade ${library.grade} · ${a.mode === "drill" ? "Skill practice" : adaptive ? "Adaptive exam" : "Full-length exam"}</span>
+    <h1 class="page-title" tabindex="-1">${a.title}</h1>
+    <p>${a.description}</p><p>${a.total} questions. ${details}</p>
+    <p>On multi-select questions, pick the number shown. Checking an answer records your choice. Credit requires selecting every correct choice.</p>
+    <div class="actions">${button("Begin","begin")}${link("Back to library",libraryLink(a),"light")}</div>
+    </section>`);
+}
+function createRun(a) {
+  const run = {index:0, level:a.mode === "adaptive" ? 1 : 2, route:[], answers:{}, locked:{}, flags:{}, done:false};
+  run.route = a.mode === "adaptive" ? [adaptiveItem(a,run).id] : a.passages.flatMap(p => p.items.map(item => item.id));
+  return run;
+}
+function answeredCount(run) { return run.route.filter(id => run.locked[id]).length; }
+function recorded(run, id) { return run.locked[id] ? run.answers[id] : []; }
+function score(run) { return run.route.filter(id => isCorrect(allItems[id],recorded(run,id))).length; }
+function heading(a, sub, returnTo) {
+  return `<div class="session-head"><div><h1 class="page-title" tabindex="-1">${a.title}</h1><p class="muted">Grade ${library.grade} · ${sub}</p></div>${returnTo}</div>`;
+}
+function passageHtml(item, highlight) {
+  const p = item.passage;
+  const label = evidenceLabel(p);
+  return `<article class="panel reading" aria-label="Reading passage" tabindex="0"><span class="eyebrow">${escape(p.genre)}</span>
+    <h2>${escape(p.title)}</h2><div class="muted">${escape(p.credit)}${p.source ? ' · <a href="'+escape(p.source)+'" target="_blank" rel="noopener">Read the original</a>' : ''}</div>
+    ${p.blocks.map(block => block.num
+      ? '<div id="para-'+block.num+'" class="para '+(highlight && item.evidence.includes(block.num) ? "evidence" : "")+'"><span class="para-num" aria-label="'+label+' '+block.num+'">'+block.num+'</span><p>'+escape(block.text).replaceAll("&lt;br&gt;","<br>")+'</p></div>'
+      : '<h3>'+escape(block.text)+'</h3>').join("")}</article>`;
+}
+function questionHtml(item, picks, graded, controls) {
+  const multi = item.key.length > 1;
+  return `<section class="panel item"><fieldset>
+    <legend>${escape(item.stem)}</legend>
+    <p class="muted">${multi ? "Select "+item.key.length+" answers." : "Select one answer."}</p>
+    ${item.options.map((option,i) => {
+      const selected = picks.includes(i), marked = graded ? option.correct ? "right" : selected ? "wrong" : "" : "";
+      return '<label class="option '+marked+'"><input name="choice" type="'+(multi ? "checkbox" : "radio")+'" value="'+i+'" '+(selected ? "checked " : "")+(graded ? "disabled" : "")+'><span><b>'+String.fromCharCode(65+i)+'.</b> '+escape(option.text)+
+        (graded && option.correct ? ' <strong>· Correct choice</strong>' : graded && selected ? ' <strong>· Incorrect choice</strong>' : '')+'</span></label>';
+    }).join("")}</fieldset>${controls}</section>`;
+}
+function feedback(item, picks) {
+  const correct = isCorrect(item,picks);
+  const found = picks.filter(index => item.key.includes(index)).length;
+  const message = correct ? "Correct" : !picks.length ? "Unanswered" : item.key.length > 1
+    ? "You found "+found+" of "+item.key.length+" correct choices." : "Review this answer";
+  const label = evidenceLabel(item.passage);
+  return `<div class="feedback ${correct ? "" : "missed"}" role="status" tabindex="-1">
+    <strong>${message}</strong><p>${escape(item.explanation)}</p>
+    <p class="muted">ELA.${library.grade}.${item.benchmark} · ${item.category}</p>
+    <div class="actions"><span>Supporting text</span>${item.evidence.map(n => '<button class="inline-button" data-action="evidence" data-index="'+n+'">'+label+' '+n+'</button>').join("")}</div>
+    ${targetChoiceReview(item,picks)}</div>`;
+}
+function mapHtml(run) {
+  return `<details class="panel test-tools" ${main.querySelector(".test-tools")?.open ? "open" : ""}>
+  <summary>Question navigator · ${answeredCount(run)} answered</summary><div class="question-map">${run.route.map((id,i) => {
+    const answered = !!run.locked[id], flagged = !!run.flags[id];
+    return '<button class="map-button '+(answered ? "answered " : "")+(flagged ? "flagged" : "")+'" aria-current="'+(i===run.index)+'" aria-label="Question '+(i+1)+', '+(answered ? "answered" : "unanswered")+(flagged ? ", marked for review" : "")+'" data-action="jump" data-index="'+i+'">'+(i+1)+'</button>';
+  }).join("")}</div></details>`;
+}
+function renderSession(a, run, focus = true) {
+  const id = run.route[run.index], item = allItems[id], picks = run.answers[id] ?? [];
+  const fixed = a.mode === "fixed", drill = a.mode === "drill";
+  const graded = !!run.locked[id];
+  const total = a.total, end = run.index+1 === total;
+  const note = fixed ? "Full-length exam" : drill ? "Skill practice" : "Adaptive exam";
+  const next = fixed && end ? button("Review and finish","submit",graded ? "" : "light") :
+    button(end ? "See results" : graded ? "Next question" : "Skip question","next",graded ? "" : "light");
+  const controls = (graded ? feedback(item,picks) : "")+'<div class="actions">'+
+    (graded ? "" : button("Check answer","lock"))+(graded || fixed ? next : "")+
+    (fixed && run.index > 0 ? button("Previous","prev","light") : "")+
+    (fixed ? button(run.flags[id] ? "Remove flag" : "Flag for review","flag","light") : "")+
+    '</div><p class="notice" data-notice role="status" hidden></p>';
+  const leave = link("Save and exit",libraryLink(a),"light");
+  setMain(heading(a,note,leave)+`<div class="progress-row"><span>Question ${run.index+1} of ${a.total}</span>
+    <progress aria-label="Questions checked" max="${a.total}" value="${answeredCount(run)}"></progress>
+    ${a.mode === "adaptive" ? '<span class="chip">'+tiers[item.difficulty]+'</span>' : ""}
+    ${fixed ? button("Submit exam","submit","light") : ""}</div>
+    <div class="workbench">${passageHtml(item,graded)}${questionHtml(item,picks,graded,controls)}</div>${fixed ? mapHtml(run) : ""}`,focus);
+  const reading = main.querySelector(".reading");
+  if (readPosition.id === item.passageId) reading.scrollTop = readPosition.top;
+  reading.addEventListener("scroll", () => {readPosition = {id:item.passageId,top:reading.scrollTop};});
+  if (fixed) updateProgress(a,run);
+}
+function results(a, run) {
+  const accuracy = score(run);
+  const stats = Object.values(categories).flatMap(category => {
+    const items = run.route.map(id => allItems[id]).filter(item => item.category === category);
+    if (!items.length) return [];
+    const count = items.filter(item => isCorrect(item,recorded(run,item.id))).length;
+    return ['<div class="metric"><strong>'+count+'/'+items.length+'</strong>'+category+'</div>'];
+  });
+  const multi = run.route.map(id=>allItems[id]).filter(item=>item.key.length>1);
+  if (multi.length) stats.push('<div class="metric"><strong>'+multi.filter(item=>isCorrect(item,recorded(run,item.id))).length+'/'+multi.length+'</strong>Multi-select</div>');
+  setMain(heading(a,"Results",link("Back to library",libraryLink(a),"light"))+
+    `<section class="panel"><h2 class="page-title">${accuracy} of ${a.total} correct</h2>
+    <p class="muted">Practice accuracy · ${Math.round(accuracy/a.total*100)}%</p>
+    <div class="overview">${stats.join("")}</div><div class="actions">
+    ${button("Review all answers","review")}${accuracy < a.total ? button("Review missed answers","mistakes","light") : ""}
+    ${button("Start a new attempt","restart","light")}</div></section>`);
+}
+function review(a, run) {
+  const ids = run.route.filter(id => reviewFilter === "all" || !isCorrect(allItems[id],recorded(run,id)));
+  const id = ids[run.reviewIndex], item = allItems[id], picks = recorded(run,id);
+  const realIndex = run.route.indexOf(id)+1;
+  const controls = feedback(item,picks)+'<div class="actions">'+
+    (run.reviewIndex > 0 ? button("Previous","review-prev","light") : "")+
+    (run.reviewIndex+1 < ids.length ? button("Next review item","review-next") : button("Return to results","results"))+'</div>';
+  setMain(heading(a,"Answer review · Question "+realIndex+" · "+(run.reviewIndex+1)+" of "+ids.length,
+    button("Back to results","results","light"))+
+    '<div class="workbench">'+passageHtml(item,true)+questionHtml(item,picks,true,controls)+'</div>');
+}
+function updateProgress(a,run) {
+  const progress = main.querySelector("progress");
+  if (progress) progress.value = answeredCount(run);
+  if (a.mode !== "fixed") return;
+  const tools = main.querySelector(".test-tools");
+  if (tools) tools.outerHTML = mapHtml(run);
+}
+function submitDialog(a, run, restart = false) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "dialog";
+  const left = a.total-answeredCount(run);
+  const title = restart ? "Start a new attempt?" : "Submit this exam?";
+  const message = restart ? "This replaces the saved attempt and its answer review." : (left ? left+" question"+(left===1 ? " has" : "s have")+" yet to be checked. " : "")+"Submitting opens your score and the answer explanations.";
+  dialog.innerHTML = '<h2>'+title+'</h2><p>'+message+'</p><form method="dialog" class="actions"><button class="btn light" value="cancel" autofocus>Cancel</button><button class="btn" value="confirm">'+(restart?"Start over":"Submit exam")+'</button></form>';
+  main.append(dialog);
+  dialog.addEventListener("close", () => {
+    if (dialog.returnValue === "confirm") {
+      if (restart) { saved[place.id] = createRun(a); save(); renderSession(a,saved[place.id]); }
+      else finish(a,run);
+    }
+    dialog.remove();
+  });
+  dialog.showModal();
+}
+function finish(a,run) { run.done = true; save(); results(a,run); window.scrollTo(0,0); }
+
+main.addEventListener("change", event => {
+  const input = event.target;
+  if (input.name !== "choice" || !place.id) return;
+  const a = activities[place.id], run = saved[place.id], item = allItems[run.route[run.index]];
+  const selected = [...main.querySelectorAll('input[name="choice"]:checked')].map(node => Number(node.value));
+  run.answers[item.id] = selected;
+  save();
+  updateProgress(a,run);
+  const notice = main.querySelector("[data-notice]");
+  if (notice) notice.hidden = true;
+});
+
+main.addEventListener("click", event => {
+  const target = event.target.closest("[data-action]");
+  if (!target || !place.id) return;
+  const a = activities[place.id], run = saved[place.id], action = target.dataset.action;
+  if (action === "evidence") {
+    const block = main.querySelector("#para-"+target.dataset.index);
+    main.querySelector(".evidence-focus")?.classList.remove("evidence-focus");
+    block?.classList.add("evidence-focus");
+    block?.scrollIntoView({block:"nearest",behavior:"instant"});
+    return;
+  }
+  if (action === "begin") { saved[place.id] = createRun(a); save(); renderSession(a,saved[place.id]); return; }
+  if (action === "restart") { submitDialog(a,run,true); return; }
+  if (action === "submit") { submitDialog(a,run); return; }
+  if (action === "results") { results(a,run); return; }
+  if (action === "review" || action === "mistakes") {
+    reviewFilter = action === "review" ? "all" : "missed";
+    run.reviewIndex = 0; review(a,run); window.scrollTo(0,0); return;
+  }
+  if (action === "review-next" || action === "review-prev") {
+    run.reviewIndex += action === "review-next" ? 1 : -1; review(a,run); window.scrollTo(0,0); return;
+  }
+  const id = run.route[run.index], item = allItems[id];
+  if (action === "lock") {
+    const picks = run.answers[id] ?? [];
+    if (picks.length !== item.key.length) {
+      const notice = main.querySelector("[data-notice]");
+      notice.textContent = "Select exactly "+item.key.length+" "+(item.key.length === 1 ? "answer" : "answers")+" before continuing.";
+      notice.hidden = false;
+      return;
+    }
+    run.locked[id] = true;
+    save();
+    renderSession(a,run);
+    main.querySelector(".feedback")?.focus();
+    return;
+  }
+  if (action === "flag") { run.flags[id] = !run.flags[id]; save(); renderSession(a,run,false); main.querySelector('[data-action="flag"]')?.focus(); return; }
+  if (action === "prev") run.index--;
+  if (action === "jump") run.index = Number(target.dataset.index);
+  if (action === "next") {
+    if (run.index+1 === a.total) { finish(a,run); return; }
+    if (a.mode === "adaptive") {
+      run.level = nextLevel(run.level,isCorrect(item,recorded(run,id)));
+      run.route.push(adaptiveItem(a,run).id);
+    }
+    run.index++;
+  }
+  save();
+  renderSession(a,run);
+  window.scrollTo(0,0);
+});
+
+function route() {
+  const path = location.hash.slice(1);
+  const isGrade10 = path === "grade-10" || path.startsWith("grade-10/");
+  const id = isGrade10 ? path.slice("grade-10/".length) : path;
+  const inTargeted = id === "targeted" || id.startsWith("target-");
+  library = libraries[isGrade10 ? 10 : 9];
+  ({activities, items:allItems, saved} = library);
+  document.title = "Reading Lab | Grade "+library.grade+" FAST Practice";
+  document.querySelector(".brand").href = routeLink();
+  document.querySelectorAll("[data-section]").forEach(link => { link.href = routeLink(link.dataset.section); });
+  document.querySelectorAll("[data-grade]").forEach(link => {
+    link.href = link.dataset.grade === "9" ? (inTargeted ? "#targeted" : "#")
+      : (inTargeted ? "#grade-10/targeted" : "#grade-10");
+    if (Number(link.dataset.grade) === library.grade) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  });
+  const a = Object.hasOwn(activities,id) ? activities[id] : null;
+  readPosition = {id:null,top:0};
+  if (id === "targeted") { place = {id:null,screen:"targeted"}; renderTargeted(); return; }
+  if (!a) { place = {id:null,screen:"home"}; home(["practice","exams","resources"].includes(id) ? id : null); if (!id) window.scrollTo(0,0); return; }
+  place = {id,screen:"activity"};
+  window.scrollTo(0,0);
+  const run = saved[id];
+  if (run?.done) results(a,run);
+  else if (run) renderSession(a,run);
+  else intro(a);
+}
+document.querySelector(".skip").addEventListener("click", event => {
+  event.preventDefault();
+  main.focus();
+  main.scrollIntoView();
+});
+window.addEventListener("hashchange", route);
+route();
+
