@@ -55,7 +55,13 @@ h1[tabindex="-1"]:focus-visible{outline:none}
 .map-button.answered{background:var(--lime-soft)}
 :focus-visible{outline-color:#5c762b}
 .hero :focus-visible{outline-color:var(--lime)}
-@media(min-width:651px){.reading{position:sticky;top:1rem}}
+@media(min-width:651px){
+  .reading-panel{position:sticky;top:1rem}
+  .reading-panel .reading{max-height:clamp(12rem,calc(100dvh - 21rem),73vh)}
+}
+.reading-panel .reading{padding-inline-end:.3rem}
+.passage-word-count{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1rem;margin:.45rem 0 0;padding:.65rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--lime-soft);color:var(--navy);font-size:.9rem}
+.passage-word-count strong{font-size:1.05rem}
 @media(max-width:650px){.grade-nav{order:0;width:auto;gap:.1rem}.grade-nav a{padding:.37rem .48rem}}
 
 .section-nav{flex-wrap:wrap}

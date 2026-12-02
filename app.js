@@ -235,12 +235,12 @@ function passageHtml(item, highlight) {
   const label = evidenceLabel(p);
   const words = p.words || p.blocks.reduce((count,block) =>
     count+(block.num ? passageWordCount(block.text.replaceAll("<br>"," ")) : 0),0);
-  return `<article class="panel reading" aria-label="Reading passage" tabindex="0"><span class="eyebrow">${escape(p.genre)}</span>
+  return `<div class="panel reading-panel"><article class="reading" aria-label="Reading passage" tabindex="0"><span class="eyebrow">${escape(p.genre)}</span>
     <h2>${escape(p.title)}</h2><div class="muted">${escape(p.credit)}${p.source ? ' · <a href="'+escape(p.source)+'" target="_blank" rel="noopener">Read the original</a>' : ''}</div>
     ${p.blocks.map(block => block.num
       ? '<div id="para-'+block.num+'" class="para '+(highlight && item.evidence.includes(block.num) ? "evidence" : "")+'"><span class="para-num" aria-label="'+label+' '+block.num+'">'+block.num+'</span><p>'+escape(block.text).replaceAll("&lt;br&gt;","<br>")+'</p></div>'
-      : '<h3>'+escape(block.text)+'</h3>').join("")}
-    <p class="muted passage-word-count">${words.toLocaleString("en-US")} words</p></article>`;
+      : '<h3>'+escape(block.text)+'</h3>').join("")}</article>
+    <p class="passage-word-count"><span>Passage word count</span> <strong>${words.toLocaleString("en-US")} words</strong></p></div>`;
 }
 function questionHtml(item, picks, graded, controls) {
   const multi = !item.parts && item.key.length > 1;
