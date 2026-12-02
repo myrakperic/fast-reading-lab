@@ -5,9 +5,9 @@ const stageDescriptions = [
   "", "Find explicit details and use nearby clues to figure out word meanings.",
   "Connect a character’s actions or an author’s ideas across paragraphs.",
   "Distinguish strong evidence from details that are only related.",
-  "Make inferences and explain how details develop a central idea or theme.",
-  "Analyze implications, rhetorical choices, and the effects of structure.",
-  "Weigh competing evidence, qualified claims, and interpretations."
+  "Build stamina with longer passages that ask you to connect details and draw inferences.",
+  "Analyze how an author develops an argument or theme across a longer text, including its trade-offs and counterevidence.",
+  "Work through the longest sets and weigh competing evidence, qualified claims, and interpretations."
 ];
 const levelingRounds = 3;
 const questionsPerRound = 4;
@@ -47,7 +47,7 @@ function practiceLibraries(grade, targets, drills) {
     ...passage,
     items:passage.items.filter(item => item.key.length > 1)
   }));
-  return {bank:createPracticeBank(grade), legacyBank, multi, original};
+  return {...createPracticeBank(grade), legacyBank, multi, original};
 }
 
 function nextPracticePassage(activity, run, items, bank, saved) {
@@ -59,7 +59,15 @@ function nextPracticePassage(activity, run, items, bank, saved) {
   const current = previous[0]?.stage ?? activity.start;
   const stage = previous.length ? Math.max(activity.min,Math.min(activity.max,current+change)) : activity.start;
   const available = bank[stage-1].filter(passage => !used.has(passage.id));
-  return available.find(passage => !saved[passage.id]?.done) ?? available[0];
+  const unfinished = available.filter(passage => {
+    const attempt = saved[passage.id];
+    return !attempt?.done || attempt.route[0] !== passage.items[0].id;
+  });
+  const eligible = unfinished.length ? unfinished : available;
+  if (eligible[0]?.words && run.route.length%(2*size) === size) {
+    return eligible.reduce((longer,passage)=>longer.words>=passage.words ? longer : passage);
+  }
+  return eligible[0];
 }
 
 function activityTotal(activity, run) {

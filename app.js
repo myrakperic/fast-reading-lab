@@ -11,7 +11,7 @@ function createLibrary(grade, formSources, drillSource, descriptions, resources)
   const forms = formSources.map(parseForm);
   const drillPassages = addDrillCoaching(parseForm(drillSource));
   const targets = parseTargeted(window.targetedSources[grade]);
-  const {bank, legacyBank, multi, original} = practiceLibraries(grade,targets,drillPassages);
+  const {bank, earlierPassages, legacyBank, multi, original} = practiceLibraries(grade,targets,drillPassages);
   const activities = Object.fromEntries([
     ...forms.map((passages,i) => ["exam-"+(i+1), {title:"Practice Exam "+(i+1),
       description:descriptions[i] ?? "Correct answers raise the challenge. Missed answers lower it when suitable questions remain.",
@@ -32,7 +32,7 @@ function createLibrary(grade, formSources, drillSource, descriptions, resources)
       description:targetedNames[grade][passage.benchmark], passages:[passage],
       total:passage.items.length, mode:"drill", targeted:true}])
   ]);
-  const items = Object.fromEntries([...forms.flat(), ...drillPassages, ...targets, ...original, ...bank.flat()]
+  const items = Object.fromEntries([...forms.flat(), ...drillPassages, ...targets, ...original, ...earlierPassages, ...bank.flat()]
     .flatMap(passage => passage.items.map(item => [item.id, {...item, passage}])));
   for (const passage of legacyBank.flat()) {
     passage.items.forEach(item => { items[item.id].stage = passage.stage; });
@@ -127,7 +127,7 @@ function home(anchor) {
       <p>Choose a level for independent practice or start an adaptive path. Labels describe practice difficulty.</p></div></div>
       <div class="cards" aria-label="Practice sets by level">${library.bank.map((sets,index) => {
         const stage = index+1;
-        const complete = sets.filter(set=>saved[set.id]?.done).length;
+        const complete = sets.filter(set=>saved[set.id]?.done && !earlierPracticeAttempt(activities[set.id],saved[set.id])).length;
         return `<article class="card leveling-card">
           <h3>${practiceStages[stage]}</h3><p>${stageDescriptions[stage]}</p>
           <span class="status">${complete} of ${sets.length} sets complete</span>
@@ -164,7 +164,7 @@ function home(anchor) {
 }
 function renderPracticeBank(stage) {
   const sets = library.bank[stage-1];
-  const done = sets.filter(set=>saved[set.id]?.done).length;
+  const done = sets.filter(set=>saved[set.id]?.done && !earlierPracticeAttempt(activities[set.id],saved[set.id])).length;
   setMain(`<section class="target-intro">
     <div class="eyebrow">Grade ${library.grade} · Leveling practice</div>
     <h1 class="page-title" tabindex="-1">${practiceStages[stage]} practice sets</h1>
@@ -174,13 +174,18 @@ function renderPracticeBank(stage) {
     </section><section class="cards bank-cards" aria-label="Practice sets">
     ${sets.map(set=>{
       const run = saved[set.id];
-      const status = run?.done ? score(run)+"/"+set.items.length+" correct" : run ? "In progress" : set.genre;
+      const earlier = earlierPracticeAttempt(activities[set.id],run);
+      const status = earlier ? "Earlier attempt saved" : run?.done ? score(run)+"/"+set.items.length+" correct" : run ? "In progress" : "";
       const action = run?.done ? "View results" : run ? "Resume" : "Start set";
-      return `<article class="card"><h2>${escape(set.title)}</h2><p>${escape(status)}</p>
+      return `<article class="card"><h2>${escape(set.title)}</h2>
+        <p>${escape(set.genre)}${set.words ? " · "+set.words+" words" : ""}${status ? " · "+escape(status) : ""}</p>
         ${link(action,routeLink(set.id),"light",action+" · "+set.title)}</article>`;
     }).join("")}
     </section>`);
   window.scrollTo(0,0);
+}
+function earlierPracticeAttempt(activity,run) {
+  return !!(activity.passages?.[0]?.words && run?.route.length && !allItems[run.route[0]].passage.words);
 }
 function intro(a) {
   const fixed = a.mode === "fixed", adaptive = a.mode === "adaptive";
@@ -191,7 +196,7 @@ function intro(a) {
   setMain(`<section class="panel intro">
     <span class="chip ${adaptive ? "mint" : ""}">Grade ${library.grade} · ${activityType(a)}</span>
     <h1 class="page-title" tabindex="-1">${a.title}</h1>
-    <p>${a.description}</p><p>${a.total} questions. ${details}</p>
+    <p>${a.description}</p><p>${a.passages?.[0]?.words ? a.passages[0].words+" words · " : ""}${a.total} questions. ${details}</p>
     <p>On multi-select questions, pick the number shown. ${a.stage || a.mode === "leveling" ?
       "For Part A and Part B, select one answer in each part before checking them together." : "Checking an answer records your choice. Credit requires selecting every correct choice."}</p>
     <div class="actions">${button("Begin","begin")}${link("Back to library",libraryLink(a),"light")}</div>
@@ -229,7 +234,7 @@ function passageHtml(item, highlight) {
   const p = item.passage;
   const label = evidenceLabel(p);
   return `<article class="panel reading" aria-label="Reading passage" tabindex="0"><span class="eyebrow">${escape(p.genre)}</span>
-    <h2>${escape(p.title)}</h2><div class="muted">${escape(p.credit)}${p.source ? ' · <a href="'+escape(p.source)+'" target="_blank" rel="noopener">Read the original</a>' : ''}</div>
+    <h2>${escape(p.title)}</h2><div class="muted">${escape(p.credit)}${p.words ? " · "+p.words+" words" : ""}${p.source ? ' · <a href="'+escape(p.source)+'" target="_blank" rel="noopener">Read the original</a>' : ''}</div>
     ${p.blocks.map(block => block.num
       ? '<div id="para-'+block.num+'" class="para '+(highlight && item.evidence.includes(block.num) ? "evidence" : "")+'"><span class="para-num" aria-label="'+label+' '+block.num+'">'+block.num+'</span><p>'+escape(block.text).replaceAll("&lt;br&gt;","<br>")+'</p></div>'
       : '<h3>'+escape(block.text)+'</h3>').join("")}</article>`;
@@ -302,8 +307,10 @@ function perfectPracticeLabel(a,run) {
   const last = run.index+1;
   const round = run.route.slice(last-size,last);
   if (!round.every(id=>isCorrect(allItems[id],recorded(run,id)))) return "";
-  const bankComplete = a.stage && library.bank[a.stage-1].every(set =>
-    set.id === place.id || (saved[set.id]?.done && score(saved[set.id]) === set.items.length));
+  const bankComplete = a.stage && !earlierPracticeAttempt(a,run) && library.bank[a.stage-1].every(set => {
+    const attempt = saved[set.id];
+    return set.id === place.id || (attempt?.done && !earlierPracticeAttempt(activities[set.id],attempt) && score(attempt) === set.items.length);
+  });
   return bankComplete ? "Perfect level! All 30 sets correct." : "Perfect set! Every answer is correct.";
 }
 function mapHtml(run) {
@@ -329,7 +336,7 @@ function renderSession(a, run, {focus = true, celebrate = false} = {}) {
     (fixed && run.index > 0 ? button("Previous","prev","light") : "")+
     (fixed ? button(run.flags[id] ? "Remove flag" : "Flag for review","flag","light") : "")+
     '</div><p class="notice" data-notice role="status" hidden></p>';
-  const leave = link("Save and exit",libraryLink(a),"light");
+  const leave = `<div class="actions">${earlierPracticeAttempt(a,run) ? button("Start longer version","restart","light") : ""}${link("Save and exit",libraryLink(a),"light")}</div>`;
   setMain(heading(a,note,leave)+`<div class="progress-row"><span>Question ${run.index+1} of ${total}</span>
     <progress aria-label="Questions checked" max="${total}" value="${answeredCount(run)}"></progress>
     ${a.mode === "adaptive" ? '<span class="chip">'+tiers[item.difficulty]+'</span>' : ""}
@@ -371,7 +378,7 @@ function results(a, run) {
     ${rounds ? `<h3>Your passage results</h3><ol class="level-results">${rounds}</ol><p class="muted">These are practice results. Florida FAST reports official achievement levels.</p>` : ""}
     <div class="overview">${stats.join("")}</div><div class="actions">
     ${button("Review all answers","review")}${accuracy < total ? button("Review missed answers","mistakes","light") : ""}
-    ${button("Start a new attempt","restart","light")}</div></section>`);
+    ${button(earlierPracticeAttempt(a,run) ? "Start longer version" : "Start a new attempt","restart","light")}</div></section>`);
 }
 function review(a, run) {
   const ids = run.route.filter(id => reviewFilter === "all" || !isCorrect(allItems[id],recorded(run,id)));
