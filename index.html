@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Florida FAST-style reading practice for grades 9 and 10. Build multi-select skills and take five full-length practice exams per grade.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Reading Lab | Florida FAST Reading Practice</title>
-<link rel="stylesheet" href="./styles.css?v=word-count-footer">
+<link rel="stylesheet" href="./styles.css?v=accounts-metrics">
 <script src="./form1.js" defer></script>
 <script src="./form2.js" defer></script>
 <script src="./form3.js" defer></script>
@@ -35,7 +37,10 @@
 <script src="./practice-level-5-long.js?v=stamina1" defer></script>
 <script src="./practice-bank.js?v=stamina1" defer></script>
 <script src="./leveling.js?v=stamina1" defer></script>
-<script src="./app.js?v=word-count-footer" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
+<script src="./supabase-config.js" defer></script>
+<script src="./backend.js?v=accounts-metrics" defer></script>
+<script src="./app.js?v=accounts-metrics" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -44,6 +49,7 @@
     <a href="#" class="brand"><span class="logo" aria-hidden="true">RL</span><span>Reading Lab <small>Florida FAST practice</small></span></a>
     <nav class="section-nav" aria-label="Main navigation"><a data-section="leveling" href="#leveling">Leveling</a><a data-section="multi-select" href="#multi-select">Multi-select</a><a data-section="targeted" href="#targeted">Targeted practice</a><a data-section="exams" href="#exams">Practice exams</a><a data-section="resources" href="#resources">Resources</a></nav>
     <nav class="grade-nav" aria-label="Choose a grade"><a href="#" data-grade="9">Grade 9</a><a href="#grade-10" data-grade="10">Grade 10</a></nav>
+    <nav class="account-nav" aria-label="Account"><a href="#account" data-account-link>Sign in</a></nav>
   </div>
 </header>
 <main id="main" tabindex="-1"></main>

@@ -73,8 +73,12 @@ let place = {id:null, screen:"home"};
 let readPosition = {id:null, top:0};
 
 function save() {
+  if (place.id && saved?.[place.id]) saved[place.id].updatedAt = new Date().toISOString();
   try { localStorage.setItem(library.storageKey, JSON.stringify(saved)); }
   catch { storageAvailable = false; }
+  if (place.id && saved?.[place.id]) {
+    window.ReadingLabBackend?.record(progressSnapshot(library.grade,place.id,saved[place.id]));
+  }
 }
 function routeLink(id = "") {
   return library.grade === 9 ? "#"+id : "#grade-10"+(id ? "/"+id : "");
@@ -223,6 +227,35 @@ function activityType(a) {
   if (a.section === "multi-select") return "Multi-select practice";
   if (a.mode === "drill") return "Skill practice";
   return a.mode === "adaptive" ? "Adaptive exam" : "Full-length exam";
+}
+function progressSnapshot(grade,activityId,run) {
+  const source = libraries[grade], activity = source?.activities[activityId];
+  if (!activity || !run) return null;
+  const standardResults = {};
+  let correct = 0, answered = 0;
+  for (const id of run.route) {
+    if (!run.locked[id]) continue;
+    const item = source.items[id];
+    if (!item) continue;
+    answered++;
+    const right = isCorrect(item,run.answers[id] ?? []);
+    if (right) correct++;
+    const code = "ELA."+grade+"."+item.benchmark;
+    standardResults[code] ??= {answered:0,correct:0};
+    standardResults[code].answered++;
+    if (right) standardResults[code].correct++;
+  }
+  const currentItem = source.items[run.route[Math.min(run.index,run.route.length-1)]];
+  const currentLevel = currentItem?.stage ?? activity.stage ?? (activity.mode === "leveling" ? run.level : null);
+  return {
+    grade, activity_id:activityId, activity_title:activity.title,
+    activity_type:activityType(activity), activity_stage:activity.stage ?? null,
+    current_level:currentLevel >= 1 && currentLevel <= 6 ? currentLevel : null,
+    questions_answered:answered, questions_correct:correct,
+    questions_total:activityTotal(activity,run), completed:!!run.done,
+    standard_results:standardResults, run_state:JSON.parse(JSON.stringify(run)),
+    client_updated_at:run.updatedAt ?? new Date().toISOString()
+  };
 }
 function answeredCount(run) { return run.route.filter(id => run.locked[id]).length; }
 function recorded(run, id) { return run.locked[id] ? run.answers[id] : []; }
@@ -522,6 +555,11 @@ function route() {
     else link.removeAttribute("aria-current");
   });
   readPosition = {id:null,top:0};
+  if (id === "account" || id === "teacher") {
+    place = {id:null,screen:id};
+    window.ReadingLabBackend?.render(id,main);
+    return;
+  }
   if (id === "targeted") { place = {id:null,screen:"targeted"}; renderTargeted(); return; }
   if (stage) { place = {id:null,screen:"practice-bank"}; renderPracticeBank(stage); return; }
   if (!a) { place = {id:null,screen:"home"}; home(sections.includes(id) ? id : null); if (!id) window.scrollTo(0,0); return; }
@@ -539,4 +577,5 @@ document.querySelector(".skip").addEventListener("click", event => {
 });
 window.addEventListener("hashchange", route);
 route();
+window.ReadingLabBackend?.start({libraries,refresh:route,snapshotFor:progressSnapshot});
 
