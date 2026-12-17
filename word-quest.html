@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Word Quest | Reading Lab</title>
+  <link rel="stylesheet" href="./word-quest.css">
+  <script src="./word-quest-words.js" defer></script>
+  <script src="./word-quest.js" defer></script>
+</head>
+<body>
+  <header class="top"><a href="./index.html">← Reading Lab</a><a href="#teacher">Teacher reports</a></header>
+  <main>
+    <section class="hero">
+      <div><p class="eyebrow">GRADE 9–10 VOCABULARY</p><h1>Word Quest</h1>
+      <p>Restore the signal across five islands. Every clue you crack lights up the route.</p></div>
+      <div class="grades" aria-label="Grade"><button id="grade9" aria-pressed="true">Grade 9</button><button id="grade10" aria-pressed="false">Grade 10</button></div>
+    </section>
+    <ol class="map" id="map" aria-label="Quest progress"></ol>
+    <section id="game" class="panel" aria-label="Current challenge"></section>
+    <section id="teacher" class="panel">
+      <p class="eyebrow">PROGRESS</p><h2>Teacher reports</h2>
+      <p>Students can export their progress from this browser. Import those files to see class results. Files contain an anonymous device ID and activity results. Use a different browser profile for each student on shared devices.</p>
+      <div class="actions"><button id="export">Export my progress</button>
+      <label class="import">Import student files <input id="imports" type="file" accept=".json,application/json" multiple></label>
+      <button id="csv" hidden>Download class CSV</button></div>
+      <p id="notice" role="status"></p><div id="metrics"></div>
+    </section>
+    <details class="panel sources"><summary>Where the words came from</summary>
+      <p>The first 24 words come from released FAST materials and public classroom lists. Game sentences were written for Reading Lab.</p>
+      <ul><li><a href="https://flfast.org/content/contentresources/en/2025%20Test%20Release%20Support%20Document%20Practice%20Test%20Reading%20Grade%209_508.pdf">2025 Grade 9 FAST release</a></li>
+      <li><a href="https://flfast.org/content/contentresources/en/2024%20Test%20Release%20Support%20Document_FINAL_508.pdf#page=237">2024 Grade 10 FAST release</a></li>
+      <li><a href="https://www.fernridge.k12.or.us/wp-content/uploads/sites/63/2017/10/Vocab-List-2009.pdf">Fern Ridge English I word list</a></li>
+      <li><a href="https://cchs.ccusd.org/apps/classes/241590/assignments/">Culver City English 10 word list</a></li></ul>
+    </details>
+  </main>
+</body>
+</html>
