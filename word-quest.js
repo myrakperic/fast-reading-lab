@@ -2,6 +2,7 @@
 
 const byId = id => document.getElementById(id);
 const game = byId("game");
+const heroReward = byId("hero-reward");
 const key = "reading-lab-word-quest-v1";
 const uuid = () => crypto.randomUUID?.() ?? Date.now().toString(36)+Math.random().toString(36).slice(2);
 let profile = {id:uuid(), events:[], sessions:{}};
@@ -56,9 +57,7 @@ function updateRoute() {
     return li;
   }));
 }
-function encounter() {
-  const [name, icon] = wildlife[step];
-  const card = element("div","","encounter");
+function encounterScene(icon) {
   const scene = element("span","","encounter-scene");
   scene.setAttribute("aria-hidden","true");
   if (icon) scene.append(element("span",icon,"animal"));
@@ -68,7 +67,13 @@ function encounter() {
     sprite.alt = "";
     scene.append(sprite);
   }
-  card.append(scene,element("span",name+" spotted!","encounter-label"));
+  return scene;
+}
+function encounter() {
+  const [name, icon] = wildlife[step];
+  const card = element("div","","encounter");
+  card.append(encounterScene(icon),element("span",name+" spotted!","encounter-label"));
+  heroReward.replaceChildren(encounterScene(icon),element("span","🎁","reward-gift"));
   return card;
 }
 function start(g) {
@@ -79,6 +84,7 @@ function start(g) {
   question(false);
 }
 function question(focus=true) {
+  heroReward.replaceChildren();
   updateRoute();
   if (step>=trail.length) {
     game.replaceChildren(element("p","MISSION COMPLETE","eyebrow"),element("h2",score+" of 5 signals restored"),
@@ -166,9 +172,12 @@ function reportRows() {
   }));
 }
 const headings=["Grade","Word","Attempts","Independent accuracy","Independent attempts","Hinted accuracy","Hinted attempts","Mastered by"];
+const reportPdf = byId("pdf");
 function showMetrics() {
   const rows=reportRows().filter(r=>r[2]>0);
   const box=byId("metrics");
+  reportPdf.hidden = !rows.length;
+  reportPdf.textContent = imported.size ? "Download class report PDF" : "Download progress PDF";
   if(!rows.length){box.replaceChildren(element("p","Results appear after the first answer."));return;}
   const table=element("table");
   const header=table.createTHead().insertRow();
@@ -183,13 +192,27 @@ const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
 const reduceMotion = byId("reduce-motion");
 const setMotion = reduced => {
   reduceMotion.checked = reduced;
-  game.dataset.motion = reduced ? "off" : "on";
+  document.documentElement.dataset.motion = reduced ? "off" : "on";
 };
 setMotion(motionPreference.matches);
 motionPreference.addEventListener("change", event => setMotion(event.matches));
 reduceMotion.onchange = () => setMotion(reduceMotion.checked);
 byId("export").onclick=()=>download("word-quest-"+profile.id.slice(0,8)+".json",JSON.stringify({version:1,id:profile.id,events:profile.events}),"application/json");
 byId("csv").onclick=()=>download("word-quest-class.csv",headings.join(",")+"\r\n"+reportRows().map(row=>row.join(",")).join("\r\n"),"text/csv");
+reportPdf.onclick = async () => {
+  const status = byId("pdf-status");
+  const rows = reportRows().filter(row => row[2] > 0);
+  reportPdf.disabled = true;
+  status.textContent = "Preparing your PDF…";
+  try {
+    await downloadQuestReport(headings, rows, imported.size);
+    status.textContent = "PDF ready. Check your downloads.";
+  } catch {
+    status.textContent = "The PDF could not be created. Please try again.";
+  } finally {
+    reportPdf.disabled = false;
+  }
+};
 byId("imports").onchange=async event=>{
   let rejected=0;
   for(const file of event.target.files){

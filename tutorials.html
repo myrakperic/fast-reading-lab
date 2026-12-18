@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Short Reading Lab videos for students and teachers.">
+  <title>Tutorials | Reading Lab</title>
+  <link rel="stylesheet" href="./styles.css?v=word-count-footer">
+  <link rel="stylesheet" href="./tutorials.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="header-inner">
+      <a href="./index.html" class="brand"><span class="logo" aria-hidden="true">RL</span><span>Reading Lab <small>Florida FAST practice</small></span></a>
+      <nav aria-label="Main navigation"><a href="./word-quest.html">Word Quest</a><a href="./tutorials.html" aria-current="page">Tutorials</a></nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <h1 class="page-title">Tutorials</h1>
+    <p class="muted">Watch how to start a practice set or explore the teacher dashboard preview.</p>
+    <div class="tutorial-grid">
+      <article class="panel tutorial-card" aria-labelledby="student-tutorial">
+        <p class="eyebrow">For students</p>
+        <h2 id="student-tutorial">Start a practice set</h2>
+        <p>Choose a set, check a multi-select answer, and save your place.</p>
+        <video controls playsinline preload="none" poster="./videos/student-practice.png" aria-labelledby="student-tutorial">
+          <source src="./videos/student-practice.webm" type="video/webm">
+          <a href="./videos/student-practice.webm">Download the student video</a>
+        </video>
+        <details><summary>Read the steps</summary>
+          <ol><li>Choose your grade and open <strong>Multi-select</strong>.</li>
+          <li>Pick a passage, select <strong>Start set</strong>, then <strong>Begin</strong>.</li>
+          <li>Choose the requested number of answers and select <strong>Check answer</strong>. Read the explanation and supporting text.</li>
+          <li>Select <strong>Save and exit</strong> to leave the set and <strong>Resume</strong> to pick it up again.</li></ol>
+        </details>
+        <div class="actions"><a class="btn light" href="./index.html#multi-select">Grade 9 practice</a><a class="btn light" href="./index.html#grade-10/multi-select">Grade 10 practice</a></div>
+      </article>
+      <article class="panel tutorial-card" aria-labelledby="teacher-tutorial">
+        <p class="eyebrow">For teachers</p>
+        <h2 id="teacher-tutorial">Preview the teacher dashboard</h2>
+        <p>This narrated demo uses a sample roster to show class accuracy, student practice levels, and benchmark trends.</p>
+        <video controls playsinline preload="none" poster="./videos/teacher-progress.png" aria-labelledby="teacher-tutorial">
+          <source src="./videos/teacher-progress.mp4" type="video/mp4">
+          <track src="./videos/teacher-progress.en.vtt" kind="captions" srclang="en" label="English">
+        </video>
+        <details><summary>Save a Word Quest report as a PDF</summary>
+          <ol><li>Have students select <strong>Export my progress</strong> in Word Quest and send you their files.</li>
+          <li>In <strong>Teacher reports</strong>, select <strong>Import student files</strong> and choose those files.</li>
+          <li>Choose <strong>Download class report PDF</strong>. Open the downloaded file to print it.</li></ol>
+        </details>
+        <div class="actions"><a class="btn light" href="./word-quest.html#teacher">Open Word Quest reports</a><a class="btn light" href="./videos/teacher-progress.mp4" download>Download demo (MP4)</a></div>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

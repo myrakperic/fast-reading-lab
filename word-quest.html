@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Word Quest | Reading Lab</title>
-  <link rel="stylesheet" href="./word-quest.css?v=jungle1">
+  <link rel="stylesheet" href="./word-quest.css?v=reward1">
   <script src="./word-quest-words.js" defer></script>
-  <script src="./word-quest.js?v=jungle1" defer></script>
+  <script src="./word-quest-pdf.js" defer></script>
+  <script src="./word-quest.js?v=reward1" defer></script>
 </head>
 <body>
   <header class="top"><a href="./index.html">← Reading Lab</a><a href="#teacher">Teacher reports</a></header>
@@ -16,6 +17,7 @@
       <img class="jungle" src="./word-quest-jungle.webp" alt="" fetchpriority="high">
       <div class="hero-copy"><p class="eyebrow">Jungle Expedition</p><h1 id="quest-title">Word Quest</h1>
       <p>Crack vocabulary clues, light five trail markers, and see what comes out of the jungle.</p></div>
+      <div class="hero-reward" id="hero-reward" aria-hidden="true"></div>
     </section>
     <div class="settings">
       <div class="grades" role="group" aria-label="Grade"><button id="grade9" aria-pressed="true">Grade 9</button><button id="grade10" aria-pressed="false">Grade 10</button></div>
@@ -28,7 +30,9 @@
       <p>Students can export their progress from this browser. Import those files to see class results. Files contain an anonymous device ID and activity results. Use a different browser profile for each student on shared devices.</p>
       <div class="actions"><button id="export">Export my progress</button>
       <label class="import">Import student files <input id="imports" type="file" accept=".json,application/json" multiple></label>
-      <button id="csv" hidden>Download class CSV</button></div>
+      <button id="csv" hidden>Download class CSV</button>
+      <button id="pdf" hidden>Download progress PDF</button></div>
+      <p id="pdf-status" role="status"></p>
       <p id="notice" role="status"></p><div id="metrics"></div>
     </section>
     <details class="panel sources"><summary>Where the words came from</summary>

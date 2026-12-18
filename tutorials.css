@@ -1,0 +1,12 @@
+.tutorial-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1.6rem}
+.tutorial-card{display:flex;flex-direction:column;min-width:0;padding:clamp(1rem,3vw,1.7rem)}
+.tutorial-card .eyebrow{margin:0 0 .45rem;color:var(--mint-ink)}
+.tutorial-card h2{margin:0;font:700 clamp(1.45rem,3vw,2rem)/1.12 Georgia,serif}
+.tutorial-card h2+p{margin:.7rem 0 1rem;color:var(--muted);min-height:3.1em}
+.tutorial-card video{display:block;width:100%;aspect-ratio:8/5;border:1px solid var(--line);border-radius:12px;background:var(--navy)}
+.tutorial-card details{margin:1rem 0;border-top:1px solid var(--line);padding-top:.75rem}
+.tutorial-card summary{cursor:pointer;font-weight:700}
+.tutorial-card ol{margin:.7rem 0 0;padding-left:1.4rem}
+.tutorial-card li+li{margin-top:.35rem}
+.tutorial-card .actions{margin-top:auto}
+@media(max-width:700px){.tutorial-grid{grid-template-columns:1fr}.tutorial-card h2+p{min-height:0}}

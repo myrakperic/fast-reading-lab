@@ -43,8 +43,16 @@ button:disabled{cursor:default;opacity:.68}
 .encounter-scene::after{content:"";position:absolute;inset:auto 0 0;height:1rem;background:radial-gradient(ellipse at bottom left,#60a25c 0 42%,transparent 45%),radial-gradient(ellipse at bottom right,#519851 0 35%,transparent 38%)}
 .animal{display:block;font-size:2.6rem;line-height:1;filter:drop-shadow(0 2px 2px #081b16)}
 img.animal{width:4.35rem;height:3.8rem;object-fit:contain}
-#game[data-motion=on] .animal{animation:peek .48s ease-out both}
+.hero-reward{position:absolute;top:1rem;right:1rem;display:flex;align-items:end;gap:.1rem;pointer-events:none;filter:drop-shadow(0 .2rem .4rem #081b16)}
+.hero-reward:empty{display:none}
+.hero-reward .encounter-scene{width:clamp(3rem,10vw,7rem);height:clamp(2.7rem,9vw,6rem);background:none}
+.hero-reward .animal{font-size:clamp(1.9rem,5vw,4.5rem)}
+.hero-reward img.animal{width:94%;height:94%}
+.reward-gift{padding-bottom:.26rem;font-size:clamp(1.5rem,4vw,3.25rem);line-height:1}
+[data-motion=on] .animal{animation:peek .48s ease-out both}
+[data-motion=on] .reward-gift{animation:gift-hop .92s ease-out both}
 @keyframes peek{0%{transform:translateY(110%) rotate(-9deg)}70%{transform:translateY(-7%)}100%{transform:translateY(0)}}
+@keyframes gift-hop{0%{opacity:0;transform:translateY(.55rem) scale(.7)}26%{opacity:1;transform:translateY(-.85rem) rotate(-9deg)}52%,100%{transform:translateY(0) rotate(0)}76%{transform:translateY(-.45rem) rotate(6deg)}}
 #teacher p{max-width:70ch;color:var(--muted)}
 #teacher .actions{margin:1rem 0}
 .import input{display:block;max-width:100%;margin-top:.25rem}
@@ -52,4 +60,5 @@ img.animal{width:4.35rem;height:3.8rem;object-fit:contain}
 table{border-collapse:collapse;text-align:left;font-size:.86rem;width:100%}
 td,th{border-bottom:1px solid var(--line);padding:.5rem}
 .sources{margin-bottom:2rem}.sources p{margin-top:.7rem}.sources summary{cursor:pointer}
-@media(max-width:580px){.hero{min-height:12.5rem}.hero::after{background:linear-gradient(90deg,#071c14a8,transparent),linear-gradient(0deg,#071c14f0,transparent 88%)}.choices{grid-template-columns:1fr}}
+@media(max-width:580px){.hero{min-height:12.5rem}.hero::after{background:linear-gradient(90deg,#071c14a8,transparent),linear-gradient(0deg,#071c14f0,transparent 88%)}.hero-reward{top:.2rem;right:.6rem}.choices{grid-template-columns:1fr}}
+@media(max-width:360px){.hero h1{font-size:2.7rem}}
