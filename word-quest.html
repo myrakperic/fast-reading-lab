@@ -5,18 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Word Quest | Reading Lab</title>
-  <link rel="stylesheet" href="./word-quest.css">
+  <link rel="stylesheet" href="./word-quest.css?v=jungle1">
   <script src="./word-quest-words.js" defer></script>
-  <script src="./word-quest.js" defer></script>
+  <script src="./word-quest.js?v=jungle1" defer></script>
 </head>
 <body>
   <header class="top"><a href="./index.html">← Reading Lab</a><a href="#teacher">Teacher reports</a></header>
   <main>
-    <section class="hero">
-      <div><p class="eyebrow">GRADE 9–10 VOCABULARY</p><h1>Word Quest</h1>
-      <p>Restore the signal across five islands. Every clue you crack lights up the route.</p></div>
-      <div class="grades" aria-label="Grade"><button id="grade9" aria-pressed="true">Grade 9</button><button id="grade10" aria-pressed="false">Grade 10</button></div>
+    <section class="hero" aria-labelledby="quest-title">
+      <img class="jungle" src="./word-quest-jungle.webp" alt="" fetchpriority="high">
+      <div class="hero-copy"><p class="eyebrow">Jungle Expedition</p><h1 id="quest-title">Word Quest</h1>
+      <p>Crack vocabulary clues, light five trail markers, and see what comes out of the jungle.</p></div>
     </section>
+    <div class="settings">
+      <div class="grades" role="group" aria-label="Grade"><button id="grade9" aria-pressed="true">Grade 9</button><button id="grade10" aria-pressed="false">Grade 10</button></div>
+      <label class="motion"><input id="reduce-motion" type="checkbox"> Reduce motion</label>
+    </div>
     <ol class="map" id="map" aria-label="Quest progress"></ol>
     <section id="game" class="panel" aria-label="Current challenge"></section>
     <section id="teacher" class="panel">

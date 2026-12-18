@@ -7,7 +7,8 @@ const uuid = () => crypto.randomUUID?.() ?? Date.now().toString(36)+Math.random(
 let profile = {id:uuid(), events:[], sessions:{}};
 try { const saved = JSON.parse(localStorage.getItem(key)); if (saved?.id && Array.isArray(saved.events)) profile = saved; } catch {}
 const imported = new Map();
-const islands = ["Harbor","Mangroves","Lookout","Reef","Beacon"];
+const trail = ["Trailhead","Canopy","River","Ruins","Beacon"];
+const wildlife = [["Tree frog","🐸"],["Toucan",null],["Butterfly","🦋"],["Jaguar","🐆"],["Toucan",null]];
 const titles = ["Scout","Pathfinder","Navigator"];
 let grade = 9, step = 0, level = 0, score = 0, current, hinted, answerChosen, recent = [], cleared = [];
 const storage = () => {
@@ -48,12 +49,27 @@ function session() {
   return profile.sessions[grade].id;
 }
 function updateRoute() {
-  byId("map").replaceChildren(...islands.map((name,i)=>{
+  byId("map").replaceChildren(...trail.map((name,i)=>{
     const li=element("li",name,cleared[i]?"lit":i===step?"active":"");
     if(i<step)li.setAttribute("aria-label",name+(cleared[i]?" · signal restored":" · practice again"));
     if (i===step) li.setAttribute("aria-current","step");
     return li;
   }));
+}
+function encounter() {
+  const [name, icon] = wildlife[step];
+  const card = element("div","","encounter");
+  const scene = element("span","","encounter-scene");
+  scene.setAttribute("aria-hidden","true");
+  if (icon) scene.append(element("span",icon,"animal"));
+  else {
+    const sprite = element("img","","animal");
+    sprite.src = "./word-quest-toucan.webp";
+    sprite.alt = "";
+    scene.append(sprite);
+  }
+  card.append(scene,element("span",name+" spotted!","encounter-label"));
+  return card;
 }
 function start(g) {
   grade=g; step=0; score=0; recent=[]; cleared=[];
@@ -64,7 +80,7 @@ function start(g) {
 }
 function question(focus=true) {
   updateRoute();
-  if (step>=islands.length) {
+  if (step>=trail.length) {
     game.replaceChildren(element("p","MISSION COMPLETE","eyebrow"),element("h2",score+" of 5 signals restored"),
       element("p","Missed words return in another mission. You can export your progress below."),
       button("Play another quest",()=>start(grade)));
@@ -109,7 +125,9 @@ function question(focus=true) {
     profile.events.push(event); storage(); cleared[step]=correct; if (correct) score++;
     feedback.replaceChildren(element("strong",correct?"Signal restored!":"Try this word on your next quest."),
       element("p",word+" means "+meaning+". Look for where "+reason+"."));
-    const next=button(step===4?"See quest results":"Next island",()=>{
+    updateRoute();
+    if (correct) feedback.append(encounter());
+    const next=button(step===trail.length-1?"See quest results":"Next trail marker",()=>{
       const last=profile.events.filter(e=>e.grade===grade).slice(-5);
       if (last.length>=5 && last.filter(e=>e.correct&&!e.hinted).length>=4) level=Math.min(2,level+1);
       else if (last.length>=2 && last.slice(-2).every(e=>!e.correct)) level=Math.max(0,level-1);
@@ -129,7 +147,7 @@ function question(focus=true) {
       evidence.append(button(label,()=>{if(evidence.dataset.done)return; evidence.dataset.done="yes";for(const n of evidence.querySelectorAll("button"))n.disabled=true;finish(label===reason);}));
     feedback.replaceChildren(evidence);evidence.querySelector("button").focus();
   }));
-  game.replaceChildren(element("p",islands[step]+"  ·  "+titles[level]+"  ·  "+(step+1)+"/"+islands.length,"eyebrow"),
+  game.replaceChildren(element("p",trail[step]+"  ·  "+titles[level]+"  ·  "+(step+1)+"/"+trail.length,"eyebrow"),
     title,element("p",sentence,"passage"),task,controls,help,options,feedback);
   if(focus) title.focus();
 }
@@ -161,6 +179,15 @@ function showMetrics() {
 }
 byId("grade9").onclick=()=>start(9);
 byId("grade10").onclick=()=>start(10);
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+const reduceMotion = byId("reduce-motion");
+const setMotion = reduced => {
+  reduceMotion.checked = reduced;
+  game.dataset.motion = reduced ? "off" : "on";
+};
+setMotion(motionPreference.matches);
+motionPreference.addEventListener("change", event => setMotion(event.matches));
+reduceMotion.onchange = () => setMotion(reduceMotion.checked);
 byId("export").onclick=()=>download("word-quest-"+profile.id.slice(0,8)+".json",JSON.stringify({version:1,id:profile.id,events:profile.events}),"application/json");
 byId("csv").onclick=()=>download("word-quest-class.csv",headings.join(",")+"\r\n"+reportRows().map(row=>row.join(",")).join("\r\n"),"text/csv");
 byId("imports").onchange=async event=>{
